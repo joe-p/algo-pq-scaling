@@ -2,6 +2,7 @@ import {
   AVG_TXN_SIZE,
   AVG_SIGS_PER_TXN,
   AVG_TXNS_PER_BLOCK,
+  AVG_TXNS_PER_SENDER_PER_GROUP,
 } from "./constants.ts";
 
 type Scheme = {
@@ -39,9 +40,12 @@ const MAYO = {
 
 const schemes = [ED25519, FALCON_512, HAWK, MAYO];
 
-function getInfo(scheme: Scheme): SchemeInfo {
+function getInfo(scheme: Scheme, signGroupId: boolean): SchemeInfo {
+  const sigDivisor = signGroupId ? AVG_TXNS_PER_SENDER_PER_GROUP : 1;
   const avgTxnSize =
-    AVG_TXN_SIZE - ED25519.sigSize + scheme.sigSize * AVG_SIGS_PER_TXN;
+    AVG_TXN_SIZE -
+    ED25519.sigSize +
+    (scheme.sigSize / sigDivisor) * AVG_SIGS_PER_TXN;
   const txnsPerBlock = 5e6 / avgTxnSize;
   const blockSize = AVG_TXNS_PER_BLOCK * avgTxnSize;
 
@@ -52,20 +56,26 @@ function getInfo(scheme: Scheme): SchemeInfo {
   };
 }
 
-function printInfo(scheme: Scheme, baseline: SchemeInfo) {
-  const info = getInfo(scheme);
+function printInfo(scheme: Scheme, baseline: SchemeInfo, signGroupId: boolean) {
+  const info = getInfo(scheme, signGroupId);
 
   const txnsMultiplier = info.txnsPerBlock / baseline.txnsPerBlock;
   const tpsMultiplier = info.tps / baseline.tps;
   const blockMultiplier = info.blockSize / baseline.blockSize;
 
-  console.debug(
-    `${scheme.name}\n  Transactions per block: ${info.txnsPerBlock.toFixed(0)} (x${txnsMultiplier.toFixed(2)})\n  TPS: ${info.tps.toFixed(0)} (x${tpsMultiplier.toFixed(2)})\n  Block size: ${(info.blockSize / 1000).toFixed(0)} KB (x${blockMultiplier.toFixed(2)})\n`,
+  console.log(
+    `${scheme.name} (sign group ID: ${signGroupId})\n  Transactions per block: ${info.txnsPerBlock.toFixed(0)} (x${txnsMultiplier.toFixed(2)})\n  TPS: ${info.tps.toFixed(0)} (x${tpsMultiplier.toFixed(2)})\n  Block size: ${(info.blockSize / 1000).toFixed(0)} KB (x${blockMultiplier.toFixed(2)})\n`,
   );
 }
 
-const ed25519Info = getInfo(ED25519);
+const baseline = getInfo(ED25519, false);
 
 for (const scheme of schemes) {
-  printInfo(scheme, ed25519Info);
+  printInfo(scheme, baseline, false);
+}
+
+console.log(`******************* With group signing *******************\n`);
+
+for (const scheme of schemes) {
+  printInfo(scheme, baseline, true);
 }
