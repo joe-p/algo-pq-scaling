@@ -21,8 +21,9 @@ function printInfo(scheme: Scheme) {
   const avgTxnSize =
     AVG_TXN_SIZE - ED25519.sigSize + scheme.sigSize * AVG_SIGS_PER_TXN;
   const txnsPerBlock = 5e6 / avgTxnSize;
-  console.debug(`${scheme.name} txns per block: ${txnsPerBlock}`);
-  console.debug(`${scheme.name} txns per second: ${txnsPerBlock / BLOCK_TIME}`);
+  console.debug(
+    `${scheme.name}\n  txns per block: ${txnsPerBlock}\n  TPS: ${txnsPerBlock / BLOCK_TIME}\n`,
+  );
 }
 
 printInfo(ED25519);
