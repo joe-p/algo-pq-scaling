@@ -95,19 +95,36 @@ function stdDev(values: number[]): number {
   return Math.sqrt(variance);
 }
 
-console.log(
-  `Average transaction size: ${mean(txnSizeArray)} (std dev: ${stdDev(txnSizeArray)})`,
-);
+function percentile(values: number[], p: number): number {
+  if (values.length === 0) return 0;
+  const sorted = [...values].sort((a, b) => a - b);
+  const index = Math.max(0, Math.ceil((p / 100) * sorted.length) - 1);
+  return sorted[index] ?? 0;
+}
 
-console.log(
-  `Average signatures per txn: ${mean(sigsPerTxnArray)} (std dev: ${stdDev(sigsPerTxnArray)})`,
-);
-console.log(
-  `Average txns per sender per group: ${mean(txnsPerSenderPerGroupArray)} (std dev: ${stdDev(txnsPerSenderPerGroupArray)})`,
-);
-console.log(
-  `Average txns per block: ${mean(paysetLengthArray)} (std dev: ${stdDev(paysetLengthArray)})`,
-);
+function median(values: number[]): number {
+  return percentile(values, 50);
+}
+
+function logStats(name: string, values: number[]) {
+  if (values.length === 0) {
+    console.log(`${name}: no data`);
+    return;
+  }
+  console.log(`${name}:`);
+  console.log(`  mean: ${mean(values)} (std dev: ${stdDev(values)})`);
+  console.log(`  median: ${median(values)}`);
+  console.log(`  min: ${Math.min(...values)}`);
+  console.log(`  max: ${Math.max(...values)}`);
+  console.log(
+    `  p75: ${percentile(values, 75)}, p90: ${percentile(values, 90)}, p95: ${percentile(values, 95)}, p99: ${percentile(values, 99)}`,
+  );
+}
+
+logStats("Transaction size", txnSizeArray);
+logStats("Signatures per txn", sigsPerTxnArray);
+logStats("Txns per sender per group", txnsPerSenderPerGroupArray);
+logStats("Txns per block", paysetLengthArray);
 console.log(
   `Analyzed ${sigsPerTxnArray.length} txns across ${paysetBytesArray.length} rounds (${txnsPerSenderPerGroupArray.length} groups)`,
 );
