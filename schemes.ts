@@ -1,9 +1,10 @@
 import Table from "cli-table3";
 import {
-  AVG_TXN_SIZE,
-  AVG_SIGS_PER_TXN,
-  AVG_TXNS_PER_BLOCK,
   AVG_TXNS_PER_SENDER_PER_GROUP,
+  TOTAL_TXN_SIZE_WITHOUT_SIGS,
+  TOTAL_SIGS,
+  TOTAL_TXNS,
+  TOTAL_BLOCKS,
 } from "./constants.ts";
 
 type Scheme = {
@@ -12,7 +13,7 @@ type Scheme = {
 };
 
 type SchemeInfo = {
-  txnsPerBlock: number;
+  avgTxnSize: number;
   tps: number;
   blockSize: number;
 };
@@ -43,17 +44,18 @@ const schemes = [ED25519, FALCON_512, HAWK, MAYO];
 
 function getInfo(scheme: Scheme, signGroupId: boolean): SchemeInfo {
   const sigDivisor = signGroupId ? AVG_TXNS_PER_SENDER_PER_GROUP : 1;
-  const avgTxnSize =
-    AVG_TXN_SIZE -
-    ED25519.sigSize +
-    (scheme.sigSize / sigDivisor) * AVG_SIGS_PER_TXN;
-  const txnsPerBlock = 5e6 / avgTxnSize;
-  const blockSize = AVG_TXNS_PER_BLOCK * avgTxnSize;
+
+  const totalSize =
+    TOTAL_TXN_SIZE_WITHOUT_SIGS + TOTAL_SIGS * (scheme.sigSize / sigDivisor);
+
+  const maxBlockSize = 5e6 * TOTAL_BLOCKS;
+  const measuredTps = TOTAL_TXNS / (BLOCK_TIME * TOTAL_BLOCKS);
+  const maxTps = (maxBlockSize / totalSize) * measuredTps;
 
   return {
-    txnsPerBlock,
-    tps: txnsPerBlock / BLOCK_TIME,
-    blockSize,
+    avgTxnSize: totalSize / TOTAL_TXNS,
+    tps: maxTps,
+    blockSize: totalSize / TOTAL_BLOCKS,
   };
 }
 
@@ -64,14 +66,12 @@ function getInfoRow(
 ) {
   const info = getInfo(scheme, signGroupId);
 
-  const txnsMultiplier = info.txnsPerBlock / baseline.txnsPerBlock;
   const tpsMultiplier = info.tps / baseline.tps;
-  const blockMultiplier = info.blockSize / baseline.blockSize;
 
   return [
     scheme.name,
+    `${info.avgTxnSize.toFixed(0)} B`,
     `${(info.blockSize / 1000).toFixed(0)} KB`,
-    info.txnsPerBlock.toFixed(0),
     info.tps.toFixed(0),
     `${tpsMultiplier.toFixed(2)}x`,
   ];
@@ -80,8 +80,7 @@ function getInfoRow(
 const baseline = getInfo(ED25519, false);
 
 const tableWithoutGroup = new Table({
-  head: ["Scheme", "Block Size", "Txns/Block", "TPS", "TPS Mult"],
-  colWidths: [15, 15, 15, 12, 12],
+  head: ["Scheme", "Avg Txn Size", "Avg Block Size", "Avg Max TPS", "TPS Mult"],
 });
 
 for (const scheme of schemes) {
@@ -92,8 +91,7 @@ console.log("\nWithout Group Signing:");
 console.log(tableWithoutGroup.toString());
 
 const tableWithGroup = new Table({
-  head: ["Scheme", "Block Size", "Txns/Block", "TPS", "TPS Mult"],
-  colWidths: [15, 15, 15, 12, 12],
+  head: ["Scheme", "Avg Txn Size", "Avg Block Size", "Avg Max TPS", "TPS Mult"],
 });
 
 for (const scheme of schemes) {
