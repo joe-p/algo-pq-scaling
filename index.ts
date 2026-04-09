@@ -241,19 +241,119 @@ function median(values: number[]): number {
   return percentile(values, 50);
 }
 
-function logStats(name: string, values: number[]) {
+function getStats(values: number[]): {
+  mean: number;
+  median: number;
+  stdDev: number;
+  min: number;
+  max: number;
+  p75: number;
+  p90: number;
+  p95: number;
+  p99: number;
+} {
   if (values.length === 0) {
-    console.log(`${name}: no data`);
-    return;
+    return {
+      mean: 0,
+      median: 0,
+      stdDev: 0,
+      min: 0,
+      max: 0,
+      p75: 0,
+      p90: 0,
+      p95: 0,
+      p99: 0,
+    };
   }
-  console.log(`${name}:`);
-  console.log(`  mean: ${mean(values)} (std dev: ${stdDev(values)})`);
-  console.log(`  median: ${median(values)}`);
-  console.log(`  min: ${Math.min(...values)}`);
-  console.log(`  max: ${Math.max(...values)}`);
-  console.log(
-    `  p75: ${percentile(values, 75)}, p90: ${percentile(values, 90)}, p95: ${percentile(values, 95)}, p99: ${percentile(values, 99)}`,
+
+  return {
+    mean: mean(values),
+    median: median(values),
+    stdDev: stdDev(values),
+    min: Math.min(...values),
+    max: Math.max(...values),
+    p75: percentile(values, 75),
+    p90: percentile(values, 90),
+    p95: percentile(values, 95),
+    p99: percentile(values, 99),
+  };
+}
+
+function logStatsTable(
+  txnSizeStats: ReturnType<typeof getStats>,
+  sigsPerTxnStats: ReturnType<typeof getStats>,
+  txnsPerSenderStats: ReturnType<typeof getStats>,
+  paysetLengthStats: ReturnType<typeof getStats>,
+) {
+  const table = new Table({
+    head: [
+      "Metric",
+      "Mean",
+      "Median",
+      "Std Dev",
+      "Min",
+      "Max",
+      "P75",
+      "P90",
+      "P95",
+      "P99",
+    ],
+  });
+
+  const formatNum = (n: number, decimals = 2) => n.toFixed(decimals);
+
+  table.push(
+    [
+      "Txn Size (B)",
+      formatNum(txnSizeStats.mean),
+      formatNum(txnSizeStats.median),
+      formatNum(txnSizeStats.stdDev),
+      formatNum(txnSizeStats.min, 0),
+      formatNum(txnSizeStats.max, 0),
+      formatNum(txnSizeStats.p75),
+      formatNum(txnSizeStats.p90),
+      formatNum(txnSizeStats.p95),
+      formatNum(txnSizeStats.p99),
+    ],
+    [
+      "Sigs/Txn",
+      formatNum(sigsPerTxnStats.mean, 3),
+      formatNum(sigsPerTxnStats.median, 3),
+      formatNum(sigsPerTxnStats.stdDev, 3),
+      formatNum(sigsPerTxnStats.min, 0),
+      formatNum(sigsPerTxnStats.max, 0),
+      formatNum(sigsPerTxnStats.p75, 3),
+      formatNum(sigsPerTxnStats.p90, 3),
+      formatNum(sigsPerTxnStats.p95, 3),
+      formatNum(sigsPerTxnStats.p99, 3),
+    ],
+    [
+      "Txns/Sender/Group",
+      formatNum(txnsPerSenderStats.mean, 3),
+      formatNum(txnsPerSenderStats.median, 3),
+      formatNum(txnsPerSenderStats.stdDev, 3),
+      formatNum(txnsPerSenderStats.min, 0),
+      formatNum(txnsPerSenderStats.max, 0),
+      formatNum(txnsPerSenderStats.p75, 3),
+      formatNum(txnsPerSenderStats.p90, 3),
+      formatNum(txnsPerSenderStats.p95, 3),
+      formatNum(txnsPerSenderStats.p99, 3),
+    ],
+    [
+      "Txns/Block",
+      formatNum(paysetLengthStats.mean, 2),
+      formatNum(paysetLengthStats.median, 2),
+      formatNum(paysetLengthStats.stdDev, 2),
+      formatNum(paysetLengthStats.min, 0),
+      formatNum(paysetLengthStats.max, 0),
+      formatNum(paysetLengthStats.p75, 2),
+      formatNum(paysetLengthStats.p90, 2),
+      formatNum(paysetLengthStats.p95, 2),
+      formatNum(paysetLengthStats.p99, 2),
+    ],
   );
+
+  console.log(table.toString());
 }
 
 function getInfo(
@@ -303,12 +403,20 @@ const stats = analyzeBlocks(blocks);
 
 console.log("\n=== Analysis Results ===\n");
 
-logStats("Transaction size", stats.txnSizeArray);
-logStats("Signatures per txn", stats.sigsPerTxnArray);
-logStats("Txns per sender per group", stats.txnsPerSenderPerGroupArray);
-logStats("Txns per block", stats.paysetLengthArray);
 console.log(
   `\nAnalyzed ${stats.sigsPerTxnArray.length} txns across ${stats.totalBlocks} rounds (${stats.txnsPerSenderPerGroupArray.length} groups)`,
+);
+
+const txnSizeStats = getStats(stats.txnSizeArray);
+const sigsPerTxnStats = getStats(stats.sigsPerTxnArray);
+const txnsPerSenderStats = getStats(stats.txnsPerSenderPerGroupArray);
+const paysetLengthStats = getStats(stats.paysetLengthArray);
+
+logStatsTable(
+  txnSizeStats,
+  sigsPerTxnStats,
+  txnsPerSenderStats,
+  paysetLengthStats,
 );
 
 const baseline = getInfo(ED25519, false, stats);
