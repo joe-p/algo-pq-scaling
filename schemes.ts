@@ -71,7 +71,7 @@ function getInfoRow(
   return [
     scheme.name,
     `${info.avgTxnSize.toFixed(0)} B`,
-    `${(info.blockSize / 1000).toFixed(0)} KB`,
+    `${(info.blockSize / 1000).toFixed(2)} KB`,
     info.tps.toFixed(0),
     `${tpsMultiplier.toFixed(2)}x`,
   ];

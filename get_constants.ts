@@ -1,5 +1,4 @@
-import { AlgorandClient } from "@algorandfoundation/algokit-utils";
-import { encodeMsgpack } from "@algorandfoundation/algokit-utils/common";
+import algosdk, { Algodv2, Block } from "algosdk";
 import {
   existsSync,
   mkdirSync,
@@ -12,14 +11,6 @@ import { join } from "node:path";
 const ROUNDS = 1_000;
 const BLOCKS_DIR = "data/blocks";
 
-// Helper to serialize BigInt values for JSON
-function bigintReplacer(_key: string, value: unknown): unknown {
-  if (typeof value === "bigint") {
-    return value.toString();
-  }
-  return value;
-}
-
 function equalBytes(a?: Uint8Array, b?: Uint8Array): boolean {
   if (!a || !b) return false;
 
@@ -31,9 +22,14 @@ function equalBytes(a?: Uint8Array, b?: Uint8Array): boolean {
 }
 
 // Phase 1: Data Collection
-async function collectBlocks(): Promise<BlockData[]> {
-  const algorand = AlgorandClient.mainNet();
-  const lastRound = (await algorand.client.algod.status()).lastRound;
+async function collectBlocks(): Promise<Block[]> {
+  const algodToken = ""; // free service does not require tokens
+  const algodServer = "https://mainnet-api.4160.nodely.dev";
+  const algodPort = 443;
+
+  const algod = new Algodv2(algodToken, algodServer, algodPort);
+
+  const lastRound = (await algod.status().do()).lastRound;
   const startRound = lastRound - BigInt(ROUNDS);
 
   // Create directory if it doesn't exist
@@ -50,10 +46,10 @@ async function collectBlocks(): Promise<BlockData[]> {
       { length: ROUNDS },
       (_, i) => startRound + BigInt(i),
     )) {
-      const { block } = await algorand.client.algod.block(round);
-      const blockPath = join(BLOCKS_DIR, `${round}.json`);
-      const blockJson = JSON.stringify(block, bigintReplacer);
-      writeFileSync(blockPath, blockJson, "utf8");
+      const resp = await algod.block(round).doRaw();
+
+      const blockPath = join(BLOCKS_DIR, `${round}.msgp`);
+      writeFileSync(blockPath, resp, "utf8");
 
       if ((Number(round) - Number(startRound)) % 50 === 0) {
         console.log(`  Saved round ${round}`);
@@ -63,7 +59,7 @@ async function collectBlocks(): Promise<BlockData[]> {
   }
 
   // Phase 2: Read blocks from disk
-  const files = readdirSync(BLOCKS_DIR).filter((f) => f.endsWith(".json"));
+  const files = readdirSync(BLOCKS_DIR).filter((f) => f.endsWith(".msgp"));
 
   if (files.length !== ROUNDS) {
     throw new Error(
@@ -74,37 +70,24 @@ async function collectBlocks(): Promise<BlockData[]> {
 
   console.log(`Reading ${files.length} blocks from ${BLOCKS_DIR}/...`);
 
-  const blocks: BlockData[] = [];
+  const blocks: algosdk.Block[] = [];
   for (const file of files.sort()) {
     const filePath = join(BLOCKS_DIR, file);
-    const blockJson = readFileSync(filePath, "utf8");
-    const block = JSON.parse(blockJson) as BlockData;
-    blocks.push(block);
+
+    const blockResp = readFileSync(filePath);
+
+    const block = algosdk.decodeMsgpack(
+      blockResp,
+      algosdk.modelsv2.BlockResponse,
+    );
+    blocks.push(block.block);
   }
 
   return blocks;
 }
 
-// Type for block data
-interface BlockData {
-  payset: Array<{
-    signedTxn: {
-      signedTxn: {
-        txn: {
-          group?: Uint8Array;
-          sender: Uint8Array;
-        };
-        sig?: Uint8Array;
-        msig?: {
-          subsigs: unknown[];
-        };
-      };
-    };
-  }>;
-}
-
 // Phase 3: Analysis
-function analyzeBlocks(blocks: BlockData[]) {
+function analyzeBlocks(blocks: Block[]) {
   const paysetBytesArray: number[] = [];
   const paysetLengthArray: number[] = [];
   const txnSizeArray: number[] = [];
@@ -118,8 +101,10 @@ function analyzeBlocks(blocks: BlockData[]) {
 
   for (const block of blocks) {
     const { payset } = block;
+    const paysetBytes = payset
+      .map((t) => algosdk.encodeMsgpack(t).byteLength)
+      .reduce((a, b) => a + b, 0);
 
-    const paysetBytes = encodeMsgpack(payset).byteLength;
     paysetBytesArray.push(paysetBytes);
     paysetLengthArray.push(payset.length);
 
@@ -153,13 +138,13 @@ function analyzeBlocks(blocks: BlockData[]) {
 
       let numSigs = 0;
       if (stxn.msig) {
-        numSigs = stxn.msig.subsigs.length;
+        numSigs = stxn.msig.subsig.length;
       } else if (stxn.sig) {
         numSigs = 1;
       }
       sigsPerTxnArray.push(numSigs);
 
-      const txnSize = encodeMsgpack(blockTxn).byteLength;
+      const txnSize = algosdk.encodeMsgpack(blockTxn).byteLength;
       txnSizeArray.push(txnSize);
 
       // Track totals for accurate calculations
