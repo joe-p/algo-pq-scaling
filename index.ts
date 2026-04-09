@@ -11,6 +11,9 @@ import { join } from "node:path";
 
 const ROUNDS = 1_000;
 const BLOCKS_DIR = "data/blocks";
+const OUTPUT_FILE = "results.md";
+
+const markdownOutput: string[] = [];
 
 const BLOCK_TIME = 2.8;
 
@@ -241,6 +244,16 @@ function median(values: number[]): number {
   return percentile(values, 50);
 }
 
+function toMarkdownTable(
+  headers: string[],
+  rows: (string | number)[][],
+): string {
+  const headerRow = `| ${headers.join(" | ")} |`;
+  const separator = `| ${headers.map(() => "---").join(" | ")} |`;
+  const dataRows = rows.map((row) => `| ${row.join(" | ")} |`).join("\n");
+  return [headerRow, separator, dataRows].join("\n");
+}
+
 function getStats(values: number[]): {
   mean: number;
   median: number;
@@ -285,24 +298,24 @@ function logStatsTable(
   txnsPerSenderStats: ReturnType<typeof getStats>,
   paysetLengthStats: ReturnType<typeof getStats>,
 ) {
-  const table = new Table({
-    head: [
-      "Metric",
-      "Mean",
-      "Median",
-      "Std Dev",
-      "Min",
-      "Max",
-      "P75",
-      "P90",
-      "P95",
-      "P99",
-    ],
-  });
+  const headers = [
+    "Metric",
+    "Mean",
+    "Median",
+    "Std Dev",
+    "Min",
+    "Max",
+    "P75",
+    "P90",
+    "P95",
+    "P99",
+  ];
+
+  const table = new Table({ head: headers });
 
   const formatNum = (n: number, decimals = 2) => n.toFixed(decimals);
 
-  table.push(
+  const rows = [
     [
       "Txn Size (B)",
       formatNum(txnSizeStats.mean),
@@ -351,9 +364,15 @@ function logStatsTable(
       formatNum(paysetLengthStats.p95, 2),
       formatNum(paysetLengthStats.p99, 2),
     ],
-  );
+  ];
 
+  table.push(...rows);
   console.log(table.toString());
+
+  // Add to markdown output
+  markdownOutput.push("## Block Statistics\n");
+  markdownOutput.push(toMarkdownTable(headers, rows));
+  markdownOutput.push("");
 }
 
 function getInfo(
@@ -407,6 +426,10 @@ console.log(
   `\nAnalyzed ${stats.sigsPerTxnArray.length} txns across ${stats.totalBlocks} rounds (${stats.txnsPerSenderPerGroupArray.length} groups)`,
 );
 
+markdownOutput.push(`## Analysis Summary
+
+Analyzed **${stats.sigsPerTxnArray.length}** txns across **${stats.totalBlocks}** rounds (${stats.txnsPerSenderPerGroupArray.length} groups)\n`);
+
 const txnSizeStats = getStats(stats.txnSizeArray);
 const sigsPerTxnStats = getStats(stats.sigsPerTxnArray);
 const txnsPerSenderStats = getStats(stats.txnsPerSenderPerGroupArray);
@@ -442,3 +465,34 @@ for (const scheme of schemes) {
 
 console.log("\nWith Group Signing:");
 console.log(tableWithGroup.toString());
+
+// Generate markdown for comparison tables
+const comparisonHeaders = [
+  "Scheme",
+  "Avg Txn Size",
+  "Avg Block Size",
+  "Avg Max TPS",
+  "TPS Mult",
+];
+
+const withoutGroupRows = schemes.map((scheme) =>
+  getInfoRow(scheme, baseline, false, stats),
+);
+markdownOutput.push("## Without Group Signing\n");
+markdownOutput.push(toMarkdownTable(comparisonHeaders, withoutGroupRows));
+markdownOutput.push("");
+
+const withGroupRows = schemes.map((scheme) =>
+  getInfoRow(scheme, baseline, true, stats),
+);
+markdownOutput.push("## With Group Signing\n");
+markdownOutput.push(toMarkdownTable(comparisonHeaders, withGroupRows));
+markdownOutput.push("");
+
+// Write markdown file
+const mdContent = `# Algorand Post-Quantum Scaling Analysis
+
+${markdownOutput.join("\n")}`;
+
+writeFileSync(OUTPUT_FILE, mdContent, "utf8");
+console.log(`\nMarkdown report written to: ${OUTPUT_FILE}`);
