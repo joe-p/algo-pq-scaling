@@ -20,33 +20,45 @@ const BLOCK_TIME = 2.8;
 const ED25519 = {
   name: "Ed25519",
   sigSize: 64,
+  pkSize: 0,
 };
 
 const FALCON_512 = {
   name: "FALCON-512",
   sigSize: 666,
+  pkSize: 897,
 };
 
 const FALCON_1024 = {
   name: "FALCON-1024",
   sigSize: 1280,
+  pkSize: 1793,
 };
 
 const HAWK = {
   name: "HAWK",
   sigSize: 555,
+  pkSize: 1024,
 };
 
-const MAYO = {
-  name: "MAYO",
+const MAYO_1 = {
+  name: "MAYO_1",
+  sigSize: 454,
+  pkSize: 1420,
+};
+
+const MAYO_2 = {
+  name: "MAYO_2",
   sigSize: 186,
+  pkSize: 4912,
 };
 
-const schemes = [ED25519, FALCON_1024, FALCON_512, HAWK, MAYO];
+const schemes = [ED25519, FALCON_1024, FALCON_512, HAWK, MAYO_1, MAYO_2];
 
 type Scheme = {
   name: string;
   sigSize: number;
+  pkSize: number;
 };
 
 type SchemeInfo = {
@@ -383,13 +395,24 @@ function logStatsTable(
 function getInfo(
   scheme: Scheme,
   signGroupId: boolean,
+  includePk: boolean,
   stats: BlockStats,
 ): SchemeInfo {
   const sigDivisor = signGroupId ? stats.avgTxnsPerSenderPerGroup : 1;
 
+  // Calculate total signature size
+  const totalSigSize = stats.totalSigs * (scheme.sigSize / sigDivisor);
+  
+  // Calculate total public key size if included
+  // Each unique sender needs their PK included once per group (when signing group)
+  // Or once per transaction (when not signing group)
+  const pkDivisor = signGroupId ? stats.avgTxnsPerSenderPerGroup : 1;
+  const totalPkSize = includePk ? stats.totalSigs * (scheme.pkSize / pkDivisor) : 0;
+
   const totalSize =
     stats.totalTxnSizeWithoutSigs +
-    stats.totalSigs * (scheme.sigSize / sigDivisor);
+    totalSigSize +
+    totalPkSize;
 
   const maxBlockSize = 5e6 * stats.totalBlocks;
   const measuredTps = stats.totalTxns / (BLOCK_TIME * stats.totalBlocks);
@@ -406,9 +429,10 @@ function getInfoRow(
   scheme: Scheme,
   baseline: SchemeInfo,
   signGroupId: boolean,
+  includePk: boolean,
   stats: BlockStats,
 ) {
-  const info = getInfo(scheme, signGroupId, stats);
+  const info = getInfo(scheme, signGroupId, includePk, stats);
 
   const tpsMultiplier = info.tps / baseline.tps;
 
@@ -447,29 +471,55 @@ logStatsTable(
   paysetLengthStats,
 );
 
-const baseline = getInfo(ED25519, false, stats);
+const baseline = getInfo(ED25519, false, false, stats);
 
-const tableWithoutGroup = new Table({
+// Table 1: No Group Signing, With PK
+const tableNoGroupWithPk = new Table({
   head: ["Scheme", "Avg Txn Size", "Avg Block Size", "Avg Max TPS", "TPS Mult"],
 });
 
 for (const scheme of schemes) {
-  tableWithoutGroup.push(getInfoRow(scheme, baseline, false, stats));
+  tableNoGroupWithPk.push(getInfoRow(scheme, baseline, false, true, stats));
 }
 
-console.log("\nWithout Group Signing:");
-console.log(tableWithoutGroup.toString());
+console.log("\nWithout Group Signing, With PK:");
+console.log(tableNoGroupWithPk.toString());
 
-const tableWithGroup = new Table({
+// Table 2: With Group Signing, With PK
+const tableWithGroupWithPk = new Table({
   head: ["Scheme", "Avg Txn Size", "Avg Block Size", "Avg Max TPS", "TPS Mult"],
 });
 
 for (const scheme of schemes) {
-  tableWithGroup.push(getInfoRow(scheme, baseline, true, stats));
+  tableWithGroupWithPk.push(getInfoRow(scheme, baseline, true, true, stats));
 }
 
-console.log("\nWith Group Signing:");
-console.log(tableWithGroup.toString());
+console.log("\nWith Group Signing, With PK:");
+console.log(tableWithGroupWithPk.toString());
+
+// Table 3: No Group Signing, No PK
+const tableNoGroupNoPk = new Table({
+  head: ["Scheme", "Avg Txn Size", "Avg Block Size", "Avg Max TPS", "TPS Mult"],
+});
+
+for (const scheme of schemes) {
+  tableNoGroupNoPk.push(getInfoRow(scheme, baseline, false, false, stats));
+}
+
+console.log("\nWithout Group Signing, Without PK:");
+console.log(tableNoGroupNoPk.toString());
+
+// Table 4: With Group Signing, No PK
+const tableWithGroupNoPk = new Table({
+  head: ["Scheme", "Avg Txn Size", "Avg Block Size", "Avg Max TPS", "TPS Mult"],
+});
+
+for (const scheme of schemes) {
+  tableWithGroupNoPk.push(getInfoRow(scheme, baseline, true, false, stats));
+}
+
+console.log("\nWith Group Signing, Without PK:");
+console.log(tableWithGroupNoPk.toString());
 
 // Generate markdown for comparison tables
 const comparisonHeaders = [
@@ -480,18 +530,32 @@ const comparisonHeaders = [
   "TPS Mult",
 ];
 
-const withoutGroupRows = schemes.map((scheme) =>
-  getInfoRow(scheme, baseline, false, stats),
+const noGroupWithPkRows = schemes.map((scheme) =>
+  getInfoRow(scheme, baseline, false, true, stats),
 );
-markdownOutput.push("## Without Group Signing\n");
-markdownOutput.push(toMarkdownTable(comparisonHeaders, withoutGroupRows));
+markdownOutput.push("## Without Group Signing, With PK\n");
+markdownOutput.push(toMarkdownTable(comparisonHeaders, noGroupWithPkRows));
 markdownOutput.push("");
 
-const withGroupRows = schemes.map((scheme) =>
-  getInfoRow(scheme, baseline, true, stats),
+const withGroupWithPkRows = schemes.map((scheme) =>
+  getInfoRow(scheme, baseline, true, true, stats),
 );
-markdownOutput.push("## With Group Signing\n");
-markdownOutput.push(toMarkdownTable(comparisonHeaders, withGroupRows));
+markdownOutput.push("## With Group Signing, With PK\n");
+markdownOutput.push(toMarkdownTable(comparisonHeaders, withGroupWithPkRows));
+markdownOutput.push("");
+
+const noGroupNoPkRows = schemes.map((scheme) =>
+  getInfoRow(scheme, baseline, false, false, stats),
+);
+markdownOutput.push("## Without Group Signing, Without PK\n");
+markdownOutput.push(toMarkdownTable(comparisonHeaders, noGroupNoPkRows));
+markdownOutput.push("");
+
+const withGroupNoPkRows = schemes.map((scheme) =>
+  getInfoRow(scheme, baseline, true, false, stats),
+);
+markdownOutput.push("## With Group Signing, Without PK\n");
+markdownOutput.push(toMarkdownTable(comparisonHeaders, withGroupNoPkRows));
 markdownOutput.push("");
 
 // Write markdown file
