@@ -27,6 +27,11 @@ const FALCON_512 = {
   sigSize: 666,
 };
 
+const FALCON_1024 = {
+  name: "FALCON-1024",
+  sigSize: 1280,
+};
+
 const HAWK = {
   name: "HAWK",
   sigSize: 555,
@@ -37,7 +42,7 @@ const MAYO = {
   sigSize: 186,
 };
 
-const schemes = [ED25519, FALCON_512, HAWK, MAYO];
+const schemes = [ED25519, FALCON_1024, FALCON_512, HAWK, MAYO];
 
 type Scheme = {
   name: string;
