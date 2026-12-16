@@ -110,6 +110,27 @@ const SLH_DSA_256S = {
   nistLevel: 5,
 };
 
+const SQISIGN_L1 = {
+  name: "SQISIGN_L1",
+  sigSize: 200,
+  pkSize: 83,
+  nistLevel: 1,
+};
+
+const SQISIGN_L3 = {
+  name: "SQISIGN_L3",
+  sigSize: 306,
+  pkSize: 129,
+  nistLevel: 3,
+};
+
+const SQISIGN_L5 = {
+  name: "SQISIGN_L5",
+  sigSize: 406,
+  pkSize: 169,
+  nistLevel: 5,
+};
+
 const schemes = [
   ED25519,
   FALCON_1024,
@@ -124,6 +145,9 @@ const schemes = [
   SLH_DSA_128S,
   SLH_DSA_192S,
   SLH_DSA_256S,
+  SQISIGN_L1,
+  SQISIGN_L3,
+  SQISIGN_L5,
 ];
 
 // Sort schemes by NIST security level, then alphabetically by name

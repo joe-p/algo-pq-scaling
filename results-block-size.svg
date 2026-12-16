@@ -1,6 +1,6 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="960" height="688" viewBox="0 0 960 688" font-family="system-ui, -apple-system, Segoe UI, Helvetica, Arial, sans-serif">
+<svg xmlns="http://www.w3.org/2000/svg" width="960" height="808" viewBox="0 0 960 808" font-family="system-ui, -apple-system, Segoe UI, Helvetica, Arial, sans-serif">
 <defs><pattern id="classical-hatch" patternUnits="userSpaceOnUse" width="6" height="6" patternTransform="rotate(45)"><line x1="0" y1="0" x2="0" y2="6" stroke="#ffffff" stroke-opacity="0.6" stroke-width="2.5"/></pattern></defs>
-<rect width="960" height="688" fill="#ffffff"/>
+<rect width="960" height="808" fill="#ffffff"/>
 <text x="180" y="28" font-size="20" font-weight="700" fill="#1f2937">Required block size by signature scheme</text>
 <text x="180" y="48" font-size="12" fill="#6b7280">Without group signing — block size needed to maintain the Ed25519 baseline TPS</text>
 <text x="180" y="66" font-size="11" fill="#6b7280">Based on 23,900 transactions across 1,000 rounds starting at round 67933753 (18,587 groups)</text>
@@ -20,18 +20,18 @@
 <rect x="295" y="104" width="10" height="10" fill="#6b7280" opacity="0.4"/>
 <text x="310" y="113" font-size="11" fill="#374151">Without PK</text>
 <text x="410" y="113" font-size="11" fill="#6b7280">(top / bottom bar)</text>
-<line x1="180" y1="128" x2="180" y2="660" stroke="#e5e7eb" stroke-width="1"/>
-<text x="180" y="676" text-anchor="middle" font-size="11" fill="#6b7280">0 MB</text>
-<line x1="322" y1="128" x2="322" y2="660" stroke="#e5e7eb" stroke-width="1"/>
-<text x="322" y="676" text-anchor="middle" font-size="11" fill="#6b7280">50 MB</text>
-<line x1="464" y1="128" x2="464" y2="660" stroke="#e5e7eb" stroke-width="1"/>
-<text x="464" y="676" text-anchor="middle" font-size="11" fill="#6b7280">100 MB</text>
-<line x1="606" y1="128" x2="606" y2="660" stroke="#e5e7eb" stroke-width="1"/>
-<text x="606" y="676" text-anchor="middle" font-size="11" fill="#6b7280">150 MB</text>
-<line x1="748" y1="128" x2="748" y2="660" stroke="#e5e7eb" stroke-width="1"/>
-<text x="748" y="676" text-anchor="middle" font-size="11" fill="#6b7280">200 MB</text>
-<line x1="890" y1="128" x2="890" y2="660" stroke="#e5e7eb" stroke-width="1"/>
-<text x="890" y="676" text-anchor="middle" font-size="11" fill="#6b7280">250 MB</text>
+<line x1="180" y1="128" x2="180" y2="780" stroke="#e5e7eb" stroke-width="1"/>
+<text x="180" y="796" text-anchor="middle" font-size="11" fill="#6b7280">0 MB</text>
+<line x1="322" y1="128" x2="322" y2="780" stroke="#e5e7eb" stroke-width="1"/>
+<text x="322" y="796" text-anchor="middle" font-size="11" fill="#6b7280">50 MB</text>
+<line x1="464" y1="128" x2="464" y2="780" stroke="#e5e7eb" stroke-width="1"/>
+<text x="464" y="796" text-anchor="middle" font-size="11" fill="#6b7280">100 MB</text>
+<line x1="606" y1="128" x2="606" y2="780" stroke="#e5e7eb" stroke-width="1"/>
+<text x="606" y="796" text-anchor="middle" font-size="11" fill="#6b7280">150 MB</text>
+<line x1="748" y1="128" x2="748" y2="780" stroke="#e5e7eb" stroke-width="1"/>
+<text x="748" y="796" text-anchor="middle" font-size="11" fill="#6b7280">200 MB</text>
+<line x1="890" y1="128" x2="890" y2="780" stroke="#e5e7eb" stroke-width="1"/>
+<text x="890" y="796" text-anchor="middle" font-size="11" fill="#6b7280">250 MB</text>
 <text x="170" y="152" text-anchor="end" font-size="12" fill="#1f2937">Ed25519</text>
 <rect x="180" y="134" width="14.20" height="12" fill="#4C78A8" opacity="1"/>
 <rect x="180" y="134" width="14.20" height="12" fill="url(#classical-hatch)" opacity="1"/>
@@ -40,67 +40,82 @@
 <rect x="180" y="150" width="14.20" height="12" fill="url(#classical-hatch)" opacity="0.4"/>
 <text x="198.20" y="160" font-size="9" fill="#4b5563">5 MB</text>
 <text x="170" y="192" text-anchor="end" font-size="12" fill="#1f2937">FALCON-512</text>
-<rect x="180" y="174" width="45.49" height="12" fill="#4C78A8" opacity="1"/>
-<text x="229.49" y="184" font-size="9" fill="#4b5563">16 MB</text>
-<rect x="180" y="190" width="26.77" height="12" fill="#4C78A8" opacity="0.4"/>
-<text x="210.77" y="200" font-size="9" fill="#4b5563">9 MB</text>
+<rect x="180" y="174" width="47.09" height="12" fill="#4C78A8" opacity="1"/>
+<text x="231.09" y="184" font-size="9" fill="#4b5563">17 MB</text>
+<rect x="180" y="190" width="27.41" height="12" fill="#4C78A8" opacity="0.4"/>
+<text x="211.41" y="200" font-size="9" fill="#4b5563">10 MB</text>
 <text x="170" y="232" text-anchor="end" font-size="12" fill="#1f2937">MAYO_1</text>
-<rect x="180" y="214" width="51.98" height="12" fill="#4C78A8" opacity="1"/>
-<text x="235.98" y="224" font-size="9" fill="#4b5563">18 MB</text>
-<rect x="180" y="230" width="22.34" height="12" fill="#4C78A8" opacity="0.4"/>
-<text x="206.34" y="240" font-size="9" fill="#4b5563">8 MB</text>
+<rect x="180" y="214" width="53.92" height="12" fill="#4C78A8" opacity="1"/>
+<text x="237.92" y="224" font-size="9" fill="#4b5563">19 MB</text>
+<rect x="180" y="230" width="22.76" height="12" fill="#4C78A8" opacity="0.4"/>
+<text x="206.76" y="240" font-size="9" fill="#4b5563">8 MB</text>
 <text x="170" y="272" text-anchor="end" font-size="12" fill="#1f2937">MAYO_2</text>
-<rect x="180" y="254" width="119.28" height="12" fill="#4C78A8" opacity="1"/>
-<text x="303.28" y="264" font-size="9" fill="#4b5563">42 MB</text>
-<rect x="180" y="270" width="16.75" height="12" fill="#4C78A8" opacity="0.4"/>
-<text x="200.75" y="280" font-size="9" fill="#4b5563">6 MB</text>
+<rect x="180" y="254" width="124.66" height="12" fill="#4C78A8" opacity="1"/>
+<text x="308.66" y="264" font-size="9" fill="#4b5563">44 MB</text>
+<rect x="180" y="270" width="16.88" height="12" fill="#4C78A8" opacity="0.4"/>
+<text x="200.88" y="280" font-size="9" fill="#4b5563">6 MB</text>
 <text x="170" y="312" text-anchor="end" font-size="12" fill="#1f2937">SLH_DSA_128S</text>
-<rect x="180" y="294" width="177.52" height="12" fill="#4C78A8" opacity="1"/>
-<text x="361.52" y="304" font-size="9" fill="#4b5563">63 MB</text>
-<rect x="180" y="310" width="176.86" height="12" fill="#4C78A8" opacity="0.4"/>
-<text x="360.86" y="320" font-size="9" fill="#4b5563">62 MB</text>
-<text x="170" y="352" text-anchor="end" font-size="12" fill="#1f2937">ML_DSA_44</text>
-<rect x="180" y="334" width="90.77" height="12" fill="#54A24B" opacity="1"/>
-<text x="274.77" y="344" font-size="9" fill="#4b5563">32 MB</text>
-<rect x="180" y="350" width="63.38" height="12" fill="#54A24B" opacity="0.4"/>
-<text x="247.38" y="360" font-size="9" fill="#4b5563">22 MB</text>
-<text x="170" y="392" text-anchor="end" font-size="12" fill="#1f2937">ML_DSA_65</text>
-<rect x="180" y="374" width="122.69" height="12" fill="#F58518" opacity="1"/>
-<text x="306.69" y="384" font-size="9" fill="#4b5563">43 MB</text>
-<rect x="180" y="390" width="81.94" height="12" fill="#F58518" opacity="0.4"/>
-<text x="265.94" y="400" font-size="9" fill="#4b5563">29 MB</text>
-<text x="170" y="432" text-anchor="end" font-size="12" fill="#1f2937">P-384</text>
-<rect x="180" y="414" width="16.89" height="12" fill="#F58518" opacity="1"/>
-<rect x="180" y="414" width="16.89" height="12" fill="url(#classical-hatch)" opacity="1"/>
-<text x="200.89" y="424" font-size="9" fill="#4b5563">6 MB</text>
-<rect x="180" y="430" width="14.87" height="12" fill="#F58518" opacity="0.4"/>
-<rect x="180" y="430" width="14.87" height="12" fill="url(#classical-hatch)" opacity="0.4"/>
-<text x="198.87" y="440" font-size="9" fill="#4b5563">5 MB</text>
-<text x="170" y="472" text-anchor="end" font-size="12" fill="#1f2937">SLH_DSA_192S</text>
-<rect x="180" y="454" width="352.54" height="12" fill="#F58518" opacity="1"/>
-<text x="536.54" y="464" font-size="9" fill="#4b5563">124 MB</text>
-<rect x="180" y="470" width="351.54" height="12" fill="#F58518" opacity="0.4"/>
-<text x="535.54" y="480" font-size="9" fill="#4b5563">124 MB</text>
-<text x="170" y="512" text-anchor="end" font-size="12" fill="#1f2937">FALCON-1024</text>
-<rect x="180" y="494" width="77.01" height="12" fill="#B279A2" opacity="1"/>
-<text x="261.01" y="504" font-size="9" fill="#4b5563">27 MB</text>
-<rect x="180" y="510" width="39.58" height="12" fill="#B279A2" opacity="0.4"/>
-<text x="223.58" y="520" font-size="9" fill="#4b5563">14 MB</text>
-<text x="170" y="552" text-anchor="end" font-size="12" fill="#1f2937">ML_DSA_87</text>
-<rect x="180" y="534" width="163.56" height="12" fill="#B279A2" opacity="1"/>
-<text x="347.56" y="544" font-size="9" fill="#4b5563">58 MB</text>
-<rect x="180" y="550" width="109.45" height="12" fill="#B279A2" opacity="0.4"/>
-<text x="293.45" y="560" font-size="9" fill="#4b5563">39 MB</text>
-<text x="170" y="592" text-anchor="end" font-size="12" fill="#1f2937">P-521</text>
-<rect x="180" y="574" width="18.40" height="12" fill="#B279A2" opacity="1"/>
-<rect x="180" y="574" width="18.40" height="12" fill="url(#classical-hatch)" opacity="1"/>
-<text x="202.40" y="584" font-size="9" fill="#4b5563">6 MB</text>
-<rect x="180" y="590" width="15.62" height="12" fill="#B279A2" opacity="0.4"/>
-<rect x="180" y="590" width="15.62" height="12" fill="url(#classical-hatch)" opacity="0.4"/>
-<text x="199.62" y="600" font-size="9" fill="#4b5563">5 MB</text>
-<text x="170" y="632" text-anchor="end" font-size="12" fill="#1f2937">SLH_DSA_256S</text>
-<rect x="180" y="614" width="636.10" height="12" fill="#B279A2" opacity="1"/>
-<text x="820.10" y="624" font-size="9" fill="#4b5563">224 MB</text>
-<rect x="180" y="630" width="634.77" height="12" fill="#B279A2" opacity="0.4"/>
-<text x="818.77" y="640" font-size="9" fill="#4b5563">224 MB</text>
+<rect x="180" y="294" width="185.88" height="12" fill="#4C78A8" opacity="1"/>
+<text x="369.88" y="304" font-size="9" fill="#4b5563">65 MB</text>
+<rect x="180" y="310" width="185.18" height="12" fill="#4C78A8" opacity="0.4"/>
+<text x="369.18" y="320" font-size="9" fill="#4b5563">65 MB</text>
+<text x="170" y="352" text-anchor="end" font-size="12" fill="#1f2937">SQISIGN_L1</text>
+<rect x="180" y="334" width="19.01" height="12" fill="#4C78A8" opacity="1"/>
+<text x="203.01" y="344" font-size="9" fill="#4b5563">7 MB</text>
+<rect x="180" y="350" width="17.18" height="12" fill="#4C78A8" opacity="0.4"/>
+<text x="201.18" y="360" font-size="9" fill="#4b5563">6 MB</text>
+<text x="170" y="392" text-anchor="end" font-size="12" fill="#1f2937">ML_DSA_44</text>
+<rect x="180" y="374" width="94.69" height="12" fill="#54A24B" opacity="1"/>
+<text x="278.69" y="384" font-size="9" fill="#4b5563">33 MB</text>
+<rect x="180" y="390" width="65.90" height="12" fill="#54A24B" opacity="0.4"/>
+<text x="249.90" y="400" font-size="9" fill="#4b5563">23 MB</text>
+<text x="170" y="432" text-anchor="end" font-size="12" fill="#1f2937">ML_DSA_65</text>
+<rect x="180" y="414" width="128.24" height="12" fill="#F58518" opacity="1"/>
+<text x="312.24" y="424" font-size="9" fill="#4b5563">45 MB</text>
+<rect x="180" y="430" width="85.40" height="12" fill="#F58518" opacity="0.4"/>
+<text x="269.40" y="440" font-size="9" fill="#4b5563">30 MB</text>
+<text x="170" y="472" text-anchor="end" font-size="12" fill="#1f2937">P-384</text>
+<rect x="180" y="454" width="17.03" height="12" fill="#F58518" opacity="1"/>
+<rect x="180" y="454" width="17.03" height="12" fill="url(#classical-hatch)" opacity="1"/>
+<text x="201.03" y="464" font-size="9" fill="#4b5563">6 MB</text>
+<rect x="180" y="470" width="14.90" height="12" fill="#F58518" opacity="0.4"/>
+<rect x="180" y="470" width="14.90" height="12" fill="url(#classical-hatch)" opacity="0.4"/>
+<text x="198.90" y="480" font-size="9" fill="#4b5563">5 MB</text>
+<text x="170" y="512" text-anchor="end" font-size="12" fill="#1f2937">SLH_DSA_192S</text>
+<rect x="180" y="494" width="369.84" height="12" fill="#F58518" opacity="1"/>
+<text x="553.84" y="504" font-size="9" fill="#4b5563">130 MB</text>
+<rect x="180" y="510" width="368.79" height="12" fill="#F58518" opacity="0.4"/>
+<text x="552.79" y="520" font-size="9" fill="#4b5563">130 MB</text>
+<text x="170" y="552" text-anchor="end" font-size="12" fill="#1f2937">SQISIGN_L3</text>
+<rect x="180" y="534" width="22.34" height="12" fill="#F58518" opacity="1"/>
+<text x="206.34" y="544" font-size="9" fill="#4b5563">8 MB</text>
+<rect x="180" y="550" width="19.51" height="12" fill="#F58518" opacity="0.4"/>
+<text x="203.51" y="560" font-size="9" fill="#4b5563">7 MB</text>
+<text x="170" y="592" text-anchor="end" font-size="12" fill="#1f2937">FALCON-1024</text>
+<rect x="180" y="574" width="80.22" height="12" fill="#B279A2" opacity="1"/>
+<text x="264.22" y="584" font-size="9" fill="#4b5563">28 MB</text>
+<rect x="180" y="590" width="40.88" height="12" fill="#B279A2" opacity="0.4"/>
+<text x="224.88" y="600" font-size="9" fill="#4b5563">14 MB</text>
+<text x="170" y="632" text-anchor="end" font-size="12" fill="#1f2937">ML_DSA_87</text>
+<rect x="180" y="614" width="171.20" height="12" fill="#B279A2" opacity="1"/>
+<text x="355.20" y="624" font-size="9" fill="#4b5563">60 MB</text>
+<rect x="180" y="630" width="114.32" height="12" fill="#B279A2" opacity="0.4"/>
+<text x="298.32" y="640" font-size="9" fill="#4b5563">40 MB</text>
+<text x="170" y="672" text-anchor="end" font-size="12" fill="#1f2937">P-521</text>
+<rect x="180" y="654" width="18.61" height="12" fill="#B279A2" opacity="1"/>
+<rect x="180" y="654" width="18.61" height="12" fill="url(#classical-hatch)" opacity="1"/>
+<text x="202.61" y="664" font-size="9" fill="#4b5563">7 MB</text>
+<rect x="180" y="670" width="15.69" height="12" fill="#B279A2" opacity="0.4"/>
+<rect x="180" y="670" width="15.69" height="12" fill="url(#classical-hatch)" opacity="0.4"/>
+<text x="199.69" y="680" font-size="9" fill="#4b5563">6 MB</text>
+<text x="170" y="712" text-anchor="end" font-size="12" fill="#1f2937">SLH_DSA_256S</text>
+<rect x="180" y="694" width="667.91" height="12" fill="#B279A2" opacity="1"/>
+<text x="851.91" y="704" font-size="9" fill="#4b5563">235 MB</text>
+<rect x="180" y="710" width="666.51" height="12" fill="#B279A2" opacity="0.4"/>
+<text x="850.51" y="720" font-size="9" fill="#4b5563">235 MB</text>
+<text x="170" y="752" text-anchor="end" font-size="12" fill="#1f2937">SQISIGN_L5</text>
+<rect x="180" y="734" width="25.41" height="12" fill="#B279A2" opacity="1"/>
+<text x="209.41" y="744" font-size="9" fill="#4b5563">9 MB</text>
+<rect x="180" y="750" width="21.70" height="12" fill="#B279A2" opacity="0.4"/>
+<text x="205.70" y="760" font-size="9" fill="#4b5563">8 MB</text>
 </svg>
