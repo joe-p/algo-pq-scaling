@@ -545,9 +545,6 @@ for (const scheme of schemes) {
   tableWithGroupWithPk.push(getInfoRow(scheme, baseline, true, true, stats));
 }
 
-console.log("\nWith Group Signing, With PK:");
-console.log(tableWithGroupWithPk.toString());
-
 // Table 3: No Group Signing, No PK
 const tableNoGroupNoPk = new Table({
   head: ["Scheme", "Avg Txn Size", "Avg Block Size", "Avg Max TPS", "TPS Mult"],
@@ -559,6 +556,10 @@ for (const scheme of schemes) {
 
 console.log("\nWithout Group Signing, Without PK:");
 console.log(tableNoGroupNoPk.toString());
+
+// Table 2: With Group Signing, With PK
+console.log("\nWith Group Signing, With PK:");
+console.log(tableWithGroupWithPk.toString());
 
 // Table 4: With Group Signing, No PK
 const tableWithGroupNoPk = new Table({
@@ -588,18 +589,18 @@ markdownOutput.push("## Without Group Signing, With PK\n");
 markdownOutput.push(toMarkdownTable(comparisonHeaders, noGroupWithPkRows));
 markdownOutput.push("");
 
-const withGroupWithPkRows = schemes.map((scheme) =>
-  getInfoRow(scheme, baseline, true, true, stats),
-);
-markdownOutput.push("## With Group Signing, With PK\n");
-markdownOutput.push(toMarkdownTable(comparisonHeaders, withGroupWithPkRows));
-markdownOutput.push("");
-
 const noGroupNoPkRows = schemes.map((scheme) =>
   getInfoRow(scheme, baseline, false, false, stats),
 );
 markdownOutput.push("## Without Group Signing, Without PK\n");
 markdownOutput.push(toMarkdownTable(comparisonHeaders, noGroupNoPkRows));
+markdownOutput.push("");
+
+const withGroupWithPkRows = schemes.map((scheme) =>
+  getInfoRow(scheme, baseline, true, true, stats),
+);
+markdownOutput.push("## With Group Signing, With PK\n");
+markdownOutput.push(toMarkdownTable(comparisonHeaders, withGroupWithPkRows));
 markdownOutput.push("");
 
 const withGroupNoPkRows = schemes.map((scheme) =>

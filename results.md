@@ -30,23 +30,6 @@ Analyzed **23900** txns across **1000** rounds (18587 groups)
 | SLH_DSA_192S | 16374 B | 391.33 KB | 109 | 0.04x |
 | SLH_DSA_256S | 29544 B | 706.10 KB | 60 | 0.02x |
 
-## With Group Signing, With PK
-
-| Scheme | Avg Txn Size | Avg Block Size | Avg Max TPS | TPS Mult |
-| --- | --- | --- | --- | --- |
-| Ed25519 | 648 B | 15.49 KB | 2755 | 1.02x |
-| FALCON-1024 | 3029 B | 72.40 KB | 590 | 0.22x |
-| FALCON-512 | 1834 B | 43.84 KB | 974 | 0.36x |
-| HAWK | 1847 B | 44.14 KB | 967 | 0.36x |
-| MAYO_1 | 2080 B | 49.72 KB | 858 | 0.32x |
-| MAYO_2 | 4632 B | 110.69 KB | 386 | 0.14x |
-| ML_DSA_44 | 3551 B | 84.86 KB | 503 | 0.19x |
-| ML_DSA_65 | 4760 B | 113.78 KB | 375 | 0.14x |
-| ML_DSA_87 | 6310 B | 150.81 KB | 283 | 0.10x |
-| SLH_DSA_128S | 6839 B | 163.46 KB | 261 | 0.10x |
-| SLH_DSA_192S | 13473 B | 322.02 KB | 133 | 0.05x |
-| SLH_DSA_256S | 24222 B | 578.92 KB | 74 | 0.03x |
-
 ## Without Group Signing, Without PK
 
 | Scheme | Avg Txn Size | Avg Block Size | Avg Max TPS | TPS Mult |
@@ -63,6 +46,23 @@ Analyzed **23900** txns across **1000** rounds (18587 groups)
 | SLH_DSA_128S | 8214 B | 196.32 KB | 217 | 0.08x |
 | SLH_DSA_192S | 16327 B | 390.22 KB | 109 | 0.04x |
 | SLH_DSA_256S | 29482 B | 704.62 KB | 61 | 0.02x |
+
+## With Group Signing, With PK
+
+| Scheme | Avg Txn Size | Avg Block Size | Avg Max TPS | TPS Mult |
+| --- | --- | --- | --- | --- |
+| Ed25519 | 648 B | 15.49 KB | 2755 | 1.02x |
+| FALCON-1024 | 3029 B | 72.40 KB | 590 | 0.22x |
+| FALCON-512 | 1834 B | 43.84 KB | 974 | 0.36x |
+| HAWK | 1847 B | 44.14 KB | 967 | 0.36x |
+| MAYO_1 | 2080 B | 49.72 KB | 858 | 0.32x |
+| MAYO_2 | 4632 B | 110.69 KB | 386 | 0.14x |
+| ML_DSA_44 | 3551 B | 84.86 KB | 503 | 0.19x |
+| ML_DSA_65 | 4760 B | 113.78 KB | 375 | 0.14x |
+| ML_DSA_87 | 6310 B | 150.81 KB | 283 | 0.10x |
+| SLH_DSA_128S | 6839 B | 163.46 KB | 261 | 0.10x |
+| SLH_DSA_192S | 13473 B | 322.02 KB | 133 | 0.05x |
+| SLH_DSA_256S | 24222 B | 578.92 KB | 74 | 0.03x |
 
 ## With Group Signing, Without PK
 
