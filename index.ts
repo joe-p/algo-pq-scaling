@@ -21,7 +21,21 @@ const ED25519 = {
   name: "Ed25519",
   sigSize: 64,
   pkSize: 0,
-  nistLevel: "1*", 
+  nistLevel: "1*",
+};
+
+const P_384 = {
+  name: "P-384",
+  sigSize: 96,
+  pkSize: 97,
+  nistLevel: "3*",
+};
+
+const P_521 = {
+  name: "P-521",
+  sigSize: 132,
+  pkSize: 133,
+  nistLevel: "5*",
 };
 
 const FALCON_512 = {
@@ -111,6 +125,8 @@ const schemes = [
   ML_DSA_44,
   ML_DSA_65,
   ML_DSA_87,
+  P_384,
+  P_521,
   SLH_DSA_128S,
   SLH_DSA_192S,
   SLH_DSA_256S,
@@ -632,7 +648,7 @@ markdownOutput.push("## With Group Signing, Without PK\n");
 markdownOutput.push(toMarkdownTable(comparisonHeaders, withGroupNoPkRows));
 markdownOutput.push("");
 markdownOutput.push(
-  "\\* Ed25519 offers ~128-bit classical security (NIST Level 1 equivalent) but is not quantum-resistant.\n",
+  "\\* Ed25519, P-384, and P-521 offer classical security at the indicated NIST level but are not quantum-resistant.\n",
 );
 
 // Write markdown file

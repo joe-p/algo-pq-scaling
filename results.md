@@ -25,9 +25,11 @@ Analyzed **23900** txns across **1000** rounds (18587 groups)
 | SLH_DSA_128S | 1 | 8245 B | 197.06 KB | 217 | 0.08x |
 | ML_DSA_44 | 2 | 4216 B | 100.76 KB | 424 | 0.16x |
 | ML_DSA_65 | 3 | 5698 B | 136.19 KB | 313 | 0.12x |
+| P-384 | 3* | 785 B | 18.75 KB | 2276 | 0.84x |
 | SLH_DSA_192S | 3 | 16374 B | 391.33 KB | 109 | 0.04x |
 | FALCON-1024 | 5 | 3577 B | 85.49 KB | 499 | 0.18x |
 | ML_DSA_87 | 5 | 7597 B | 181.56 KB | 235 | 0.09x |
+| P-521 | 5* | 854 B | 20.42 KB | 2090 | 0.77x |
 | SLH_DSA_256S | 5 | 29544 B | 706.10 KB | 60 | 0.02x |
 
 ## Without Group Signing, Without PK
@@ -42,9 +44,11 @@ Analyzed **23900** txns across **1000** rounds (18587 groups)
 | SLH_DSA_128S | 1 | 8214 B | 196.32 KB | 217 | 0.08x |
 | ML_DSA_44 | 2 | 2944 B | 70.36 KB | 607 | 0.22x |
 | ML_DSA_65 | 3 | 3806 B | 90.96 KB | 469 | 0.17x |
+| P-384 | 3* | 691 B | 16.50 KB | 2586 | 0.96x |
 | SLH_DSA_192S | 3 | 16327 B | 390.22 KB | 109 | 0.04x |
 | FALCON-1024 | 5 | 1838 B | 43.94 KB | 971 | 0.36x |
 | ML_DSA_87 | 5 | 5084 B | 121.50 KB | 351 | 0.13x |
+| P-521 | 5* | 725 B | 17.34 KB | 2462 | 0.91x |
 | SLH_DSA_256S | 5 | 29482 B | 704.62 KB | 61 | 0.02x |
 
 ## With Group Signing, With PK
@@ -59,9 +63,11 @@ Analyzed **23900** txns across **1000** rounds (18587 groups)
 | SLH_DSA_128S | 1 | 6839 B | 163.46 KB | 261 | 0.10x |
 | ML_DSA_44 | 2 | 3551 B | 84.86 KB | 503 | 0.19x |
 | ML_DSA_65 | 3 | 4760 B | 113.78 KB | 375 | 0.14x |
+| P-384 | 3* | 750 B | 17.93 KB | 2380 | 0.88x |
 | SLH_DSA_192S | 3 | 13473 B | 322.02 KB | 133 | 0.05x |
 | FALCON-1024 | 5 | 3029 B | 72.40 KB | 590 | 0.22x |
 | ML_DSA_87 | 5 | 6310 B | 150.81 KB | 283 | 0.10x |
+| P-521 | 5* | 807 B | 19.29 KB | 2212 | 0.82x |
 | SLH_DSA_256S | 5 | 24222 B | 578.92 KB | 74 | 0.03x |
 
 ## With Group Signing, Without PK
@@ -76,9 +82,11 @@ Analyzed **23900** txns across **1000** rounds (18587 groups)
 | SLH_DSA_128S | 1 | 6814 B | 162.85 KB | 262 | 0.10x |
 | ML_DSA_44 | 2 | 2512 B | 60.05 KB | 711 | 0.26x |
 | ML_DSA_65 | 3 | 3216 B | 76.86 KB | 555 | 0.21x |
+| P-384 | 3* | 673 B | 16.10 KB | 2652 | 0.98x |
 | SLH_DSA_192S | 3 | 13435 B | 321.11 KB | 133 | 0.05x |
 | FALCON-1024 | 5 | 1610 B | 38.49 KB | 1109 | 0.41x |
 | ML_DSA_87 | 5 | 4259 B | 101.79 KB | 419 | 0.15x |
+| P-521 | 5* | 702 B | 16.78 KB | 2544 | 0.94x |
 | SLH_DSA_256S | 5 | 24172 B | 577.70 KB | 74 | 0.03x |
 
-\* Ed25519 offers ~128-bit classical security (NIST Level 1 equivalent) but is not quantum-resistant.
+\* Ed25519, P-384, and P-521 offer classical security at the indicated NIST level but are not quantum-resistant.
