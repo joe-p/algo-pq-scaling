@@ -5,6 +5,8 @@ import {
   mkdirSync,
   readdirSync,
   readFileSync,
+  renameSync,
+  rmSync,
   writeFileSync,
 } from "node:fs";
 import { join } from "node:path";
@@ -15,139 +17,203 @@ const README_FILE = "README.md";
 const CHART_FILE = "results.svg";
 const BLOCK_SIZE_CHART_FILE = "results-block-size.svg";
 
-const markdownOutput: string[] = [];
-
 const BLOCK_TIME = 2.8;
+const MAX_BLOCK_SIZE_BYTES = 5_000_000;
+const ED25519_PK_SIZE = 32;
 
-const ED25519 = {
+type NistLevel = 1 | 2 | 3 | 5;
+
+type Scheme = {
+  name: string;
+  primitive: string;
+  sigSize: number;
+  /** Additional public key bytes required per signature when PKs are included in txns.
+   * Ed25519 is 0 because Algorand account addresses are raw 32-byte Ed25519 public keys. */
+  pkSize: number;
+  nistLevel: NistLevel;
+  quantumResistant: boolean;
+};
+
+type SchemeInfo = {
+  avgTxnSize: number;
+  tps: number;
+  blockSize: number;
+};
+
+type TxnAuth = {
+  numSigs: number;
+  numSinglePks: number;
+  numMsigPks: number;
+  existingAuthBytes: number;
+  kind: "sig" | "pqsig" | "msig" | "lsig-sig" | "lsig-pqsig" | "lsig-msig" | "none";
+};
+
+type BlockStats = {
+  totalTxnSizeWithoutAuth: number;
+  totalSigs: number;
+  totalSinglePks: number;
+  totalMsigPks: number;
+  totalGroupSigs: number;
+  totalGroupSinglePks: number;
+  totalGroupMsigPks: number;
+  totalUserTxns: number;
+  totalStpfTxns: number;
+  totalStpfBytes: number;
+  totalBlocks: number;
+  atomicGroupCount: number;
+  standaloneTxnCount: number;
+  startRound: bigint;
+  txnSizeArray: number[];
+  sigsPerTxnArray: number[];
+  txnsPerSenderPerGroupArray: number[];
+  paysetLengthArray: number[];
+};
+
+const ED25519: Scheme = {
   name: "Ed25519",
   primitive: "ECC",
   sigSize: 64,
   pkSize: 0,
-  nistLevel: "1*",
+  nistLevel: 1,
+  quantumResistant: false,
 };
 
-const P_384 = {
+const P_384: Scheme = {
   name: "P-384",
   primitive: "ECC",
   sigSize: 96,
-  pkSize: 97,
-  nistLevel: "3*",
+  pkSize: 97, // uncompressed SEC1
+  nistLevel: 3,
+  quantumResistant: false,
 };
 
-const P_521 = {
+const P_521: Scheme = {
   name: "P-521",
   primitive: "ECC",
   sigSize: 132,
-  pkSize: 133,
-  nistLevel: "5*",
+  pkSize: 133, // uncompressed SEC1
+  nistLevel: 5,
+  quantumResistant: false,
 };
 
-const FALCON_512 = {
+const FALCON_512: Scheme = {
   name: "FALCON-512",
   primitive: "Lattice",
   sigSize: 666,
   pkSize: 897,
   nistLevel: 1,
+  quantumResistant: true,
 };
 
-const FALCON_1024 = {
+const FALCON_1024: Scheme = {
   name: "FALCON-1024",
   primitive: "Lattice",
   sigSize: 1280,
   pkSize: 1793,
   nistLevel: 5,
+  quantumResistant: true,
 };
 
-const MAYO_1 = {
+const MAYO_1: Scheme = {
   name: "MAYO_1",
   primitive: "Multivariate",
   sigSize: 454,
   pkSize: 1420,
   nistLevel: 1,
+  quantumResistant: true,
 };
 
-const MAYO_2 = {
+const MAYO_2: Scheme = {
   name: "MAYO_2",
   primitive: "Multivariate",
   sigSize: 186,
   pkSize: 4912,
   nistLevel: 1,
+  quantumResistant: true,
 };
 
-const ML_DSA_44 = {
+const ML_DSA_44: Scheme = {
   name: "ML_DSA_44",
   primitive: "Lattice",
   sigSize: 2420,
   pkSize: 1312,
   nistLevel: 2,
+  quantumResistant: true,
 };
 
-const ML_DSA_65 = {
+const ML_DSA_65: Scheme = {
   name: "ML_DSA_65",
   primitive: "Lattice",
   sigSize: 3309,
   pkSize: 1952,
   nistLevel: 3,
+  quantumResistant: true,
 };
 
-const ML_DSA_87 = {
+const ML_DSA_87: Scheme = {
   name: "ML_DSA_87",
   primitive: "Lattice",
   sigSize: 4627,
   pkSize: 2592,
   nistLevel: 5,
+  quantumResistant: true,
 };
 
-const SLH_DSA_128S = {
+const SLH_DSA_128S: Scheme = {
   name: "SLH_DSA_128S",
   primitive: "Hashes",
   sigSize: 7856,
   pkSize: 32,
   nistLevel: 1,
+  quantumResistant: true,
 };
 
-const SLH_DSA_192S = {
+const SLH_DSA_192S: Scheme = {
   name: "SLH_DSA_192S",
   primitive: "Hashes",
   sigSize: 16224,
   pkSize: 48,
   nistLevel: 3,
+  quantumResistant: true,
 };
 
-const SLH_DSA_256S = {
+const SLH_DSA_256S: Scheme = {
   name: "SLH_DSA_256S",
   primitive: "Hashes",
   sigSize: 29792,
   pkSize: 64,
   nistLevel: 5,
+  quantumResistant: true,
 };
 
-const SQISIGN_L1 = {
+const SQISIGN_L1: Scheme = {
   name: "SQISIGN_L1",
   primitive: "Isogeny",
   sigSize: 200,
   pkSize: 83,
   nistLevel: 1,
+  quantumResistant: true,
 };
 
-const SQISIGN_L3 = {
+const SQISIGN_L3: Scheme = {
   name: "SQISIGN_L3",
   primitive: "Isogeny",
   sigSize: 306,
   pkSize: 129,
   nistLevel: 3,
+  quantumResistant: true,
 };
 
-const SQISIGN_L5 = {
+const SQISIGN_L5: Scheme = {
   name: "SQISIGN_L5",
   primitive: "Isogeny",
   sigSize: 406,
   pkSize: 169,
   nistLevel: 5,
+  quantumResistant: true,
 };
 
-const schemes = [
+const schemes: Scheme[] = [
   ED25519,
   FALCON_1024,
   FALCON_512,
@@ -167,42 +233,16 @@ const schemes = [
 ];
 
 // Sort schemes by NIST security level, then alphabetically by name
-schemes.sort((a, b) => {
-  const levelA = Number.parseInt(String(a.nistLevel));
-  const levelB = Number.parseInt(String(b.nistLevel));
-  return levelA - levelB || a.name.localeCompare(b.name);
-});
+schemes.sort(
+  (a, b) => a.nistLevel - b.nistLevel || a.name.localeCompare(b.name, "en"),
+);
 
-type Scheme = {
-  name: string;
-  primitive: string;
-  sigSize: number;
-  pkSize: number;
-  nistLevel: number | string | null;
-};
-
-type SchemeInfo = {
-  avgTxnSize: number;
-  tps: number;
-  blockSize: number;
-};
-
-type BlockStats = {
-  avgTxnsPerSenderPerGroup: number;
-  totalTxnSizeWithoutSigs: number;
-  totalSigs: number;
-  totalTxns: number;
-  totalBlocks: number;
-  startRound: bigint;
-  txnSizeArray: number[];
-  sigsPerTxnArray: number[];
-  txnsPerSenderPerGroupArray: number[];
-  paysetLengthArray: number[];
-};
+function formatNistLevel(scheme: Scheme): string {
+  return scheme.quantumResistant ? `${scheme.nistLevel}` : `${scheme.nistLevel}*`;
+}
 
 function equalBytes(a?: Uint8Array, b?: Uint8Array): boolean {
   if (!a || !b) return false;
-
   if (a.length !== b.length) return false;
   for (let i = 0; i < a.length; i++) {
     if (a[i] !== b[i]) return false;
@@ -210,45 +250,51 @@ function equalBytes(a?: Uint8Array, b?: Uint8Array): boolean {
   return true;
 }
 
+function parseRoundFromFilename(filename: string): number {
+  return Number.parseInt(filename.slice(0, -".msgp".length), 10);
+}
+
 // Phase 1: Data Collection
 async function collectBlocks(): Promise<Block[]> {
-  const algodToken = ""; // free service does not require tokens
-  const algodServer = "https://mainnet-api.4160.nodely.dev";
-  const algodPort = 443;
-
-  const algod = new Algodv2(algodToken, algodServer, algodPort);
-
-  const lastRound = (await algod.status().do()).lastRound;
-  const startRound = lastRound - BigInt(ROUNDS);
-
-  // Create directory if it doesn't exist
   if (!existsSync(BLOCKS_DIR)) {
-    mkdirSync(BLOCKS_DIR, { recursive: true });
-    console.log(`Created ${BLOCKS_DIR} directory`);
+    const algodToken = ""; // free service does not require tokens
+    const algodServer = "https://mainnet-api.4160.nodely.dev";
+    const algodPort = 443;
 
-    // Fetch and save all blocks
+    const algod = new Algodv2(algodToken, algodServer, algodPort);
+    const lastRound = (await algod.status().do()).lastRound;
+    const startRound = lastRound - BigInt(ROUNDS);
+
+    const tempDir = `${BLOCKS_DIR}.tmp`;
+    rmSync(tempDir, { recursive: true, force: true });
+    mkdirSync(tempDir, { recursive: true });
+
     console.log(
-      `Fetching ${ROUNDS} rounds from ${startRound} to ${lastRound}...`,
+      `Fetching ${ROUNDS} rounds from ${startRound} to ${lastRound - 1n}...`,
     );
 
-    for (const round of Array.from(
-      { length: ROUNDS },
-      (_, i) => startRound + BigInt(i),
-    )) {
-      const resp = await algod.block(round).doRaw();
+    try {
+      for (let i = 0; i < ROUNDS; i++) {
+        const round = startRound + BigInt(i);
+        const resp = await algod.block(round).doRaw();
+        writeFileSync(join(tempDir, `${round}.msgp`), resp);
 
-      const blockPath = join(BLOCKS_DIR, `${round}.msgp`);
-      writeFileSync(blockPath, resp, "utf8");
-
-      if ((Number(round) - Number(startRound)) % 50 === 0) {
-        console.log(`  Saved round ${round}`);
+        if (i % 50 === 0) {
+          console.log(`  Saved round ${round}`);
+        }
       }
+      renameSync(tempDir, BLOCKS_DIR);
+      console.log(`Saved ${ROUNDS} blocks to ${BLOCKS_DIR}/`);
+    } catch (err) {
+      rmSync(tempDir, { recursive: true, force: true });
+      throw err;
     }
-    console.log(`Saved ${ROUNDS} blocks to ${BLOCKS_DIR}/`);
   }
 
-  // Phase 2: Read blocks from disk
-  const files = readdirSync(BLOCKS_DIR).filter((f) => f.endsWith(".msgp"));
+  // Read blocks from disk sorted numerically by round
+  const files = readdirSync(BLOCKS_DIR)
+    .filter((f) => f.endsWith(".msgp"))
+    .sort((a, b) => parseRoundFromFilename(a) - parseRoundFromFilename(b));
 
   if (files.length !== ROUNDS) {
     throw new Error(
@@ -259,8 +305,8 @@ async function collectBlocks(): Promise<Block[]> {
 
   console.log(`Reading ${files.length} blocks from ${BLOCKS_DIR}/...`);
 
-  const blocks: algosdk.Block[] = [];
-  for (const file of files.sort()) {
+  const blocks: Block[] = [];
+  for (const file of files) {
     const filePath = join(BLOCKS_DIR, file);
 
     // Copy into a plain Uint8Array so msgpack-decoded byte slices are also
@@ -277,85 +323,195 @@ async function collectBlocks(): Promise<Block[]> {
   return blocks;
 }
 
+function getMsigAuth(
+  msig: algosdk.EncodedMultisig,
+  kind: "msig" | "lsig-msig",
+): TxnAuth {
+  let numSigs = 0;
+  let existingAuthBytes = 0;
+  for (const sub of msig.subsig) {
+    existingAuthBytes += sub.pk.byteLength;
+    if (sub.s && sub.s.byteLength > 0) {
+      numSigs++;
+      existingAuthBytes += sub.s.byteLength;
+    }
+  }
+  return {
+    numSigs,
+    numSinglePks: 0,
+    numMsigPks: msig.subsig.length,
+    existingAuthBytes,
+    kind,
+  };
+}
+
+function getTxnAuth(stxn: algosdk.SignedTransaction): TxnAuth {
+  if (stxn.msig) {
+    return getMsigAuth(stxn.msig, "msig");
+  }
+  if (stxn.sig) {
+    return {
+      numSigs: 1,
+      numSinglePks: 1,
+      numMsigPks: 0,
+      existingAuthBytes: stxn.sig.byteLength,
+      kind: "sig",
+    };
+  }
+  if (stxn.pqsig) {
+    return {
+      numSigs: 1,
+      numSinglePks: 1,
+      numMsigPks: 0,
+      existingAuthBytes: stxn.pqsig.sig.byteLength + stxn.pqsig.pk.byteLength,
+      kind: "pqsig",
+    };
+  }
+  if (stxn.lsig) {
+    if (stxn.lsig.sig) {
+      return {
+        numSigs: 1,
+        numSinglePks: 1,
+        numMsigPks: 0,
+        existingAuthBytes: stxn.lsig.sig.byteLength,
+        kind: "lsig-sig",
+      };
+    }
+    if (stxn.lsig.pqsig) {
+      return {
+        numSigs: 1,
+        numSinglePks: 1,
+        numMsigPks: 0,
+        existingAuthBytes:
+          stxn.lsig.pqsig.sig.byteLength + stxn.lsig.pqsig.pk.byteLength,
+        kind: "lsig-pqsig",
+      };
+    }
+    const lsigMsig = stxn.lsig.msig ?? stxn.lsig.lmsig;
+    if (lsigMsig) {
+      return getMsigAuth(lsigMsig, "lsig-msig");
+    }
+  }
+  return {
+    numSigs: 0,
+    numSinglePks: 0,
+    numMsigPks: 0,
+    existingAuthBytes: 0,
+    kind: "none",
+  };
+}
+
 // Phase 2: Analysis
 function analyzeBlocks(blocks: Block[]): BlockStats {
-  const paysetBytesArray: number[] = [];
   const paysetLengthArray: number[] = [];
   const txnSizeArray: number[] = [];
   const sigsPerTxnArray: number[] = [];
   const txnsPerSenderPerGroupArray: number[] = [];
 
-  // Total tracking for accurate calculations
-  let totalTxnSizeWithoutSigs = 0;
+  let totalTxnSizeWithoutAuth = 0;
   let totalSigs = 0;
-  let totalTxns = 0;
+  let totalSinglePks = 0;
+  let totalMsigPks = 0;
+  let totalGroupSigs = 0;
+  let totalGroupSinglePks = 0;
+  let totalGroupMsigPks = 0;
+  let totalUserTxns = 0;
+  let totalStpfTxns = 0;
+  let totalStpfBytes = 0;
+  let atomicGroupCount = 0;
+  let standaloneTxnCount = 0;
 
   for (const block of blocks) {
     const { payset } = block;
-    const paysetBytes = payset
-      .map((t) => algosdk.encodeMsgpack(t).byteLength)
-      .reduce((a, b) => a + b, 0);
+    let userTxnsInBlock = 0;
 
-    paysetBytesArray.push(paysetBytes);
-    paysetLengthArray.push(payset.length);
-
-    let groupSenderCount = new Map<string, number>();
     let currentGroup: Uint8Array | undefined = undefined;
     let currentGroupTxns = 0;
+    let groupSigners = new Set<string>();
+    let groupAuthedSigners = new Set<string>();
 
-    const saveCurrentGroup = () => {
-      if (currentGroupTxns > 0 && groupSenderCount.size > 0) {
-        const avgPerSender = currentGroupTxns / groupSenderCount.size;
-        txnsPerSenderPerGroupArray.push(avgPerSender);
+    const flushCurrentGroup = () => {
+      if (currentGroupTxns > 0 && groupSigners.size > 0) {
+        txnsPerSenderPerGroupArray.push(currentGroupTxns / groupSigners.size);
+        if (currentGroup !== undefined) {
+          atomicGroupCount++;
+        } else {
+          standaloneTxnCount++;
+        }
       }
+      groupSigners = new Set<string>();
+      groupAuthedSigners = new Set<string>();
+      currentGroupTxns = 0;
+      currentGroup = undefined;
     };
 
     for (const blockTxn of payset) {
       const stxn = blockTxn.signedTxn.signedTxn;
-      const group = stxn.txn.group;
-
-      if (group == undefined || !equalBytes(group, currentGroup)) {
-        saveCurrentGroup();
-        groupSenderCount = new Map<string, number>();
-        currentGroupTxns = 0;
-      }
-
-      currentGroup = stxn.txn.group;
-      currentGroupTxns++;
-      groupSenderCount.set(
-        stxn.txn.sender.toString(),
-        (groupSenderCount.get(stxn.txn.sender.toString()) ?? 0) + 1,
-      );
-
-      let numSigs = 0;
-      if (stxn.msig) {
-        numSigs = stxn.msig.subsig.length;
-      } else if (stxn.sig) {
-        numSigs = 1;
-      }
-      sigsPerTxnArray.push(numSigs);
-
       const txnSize = algosdk.encodeMsgpack(blockTxn).byteLength;
+
+      // State proof transactions occur on a fixed cadence (~1 per 256 rounds)
+      // and do not scale linearly with user transaction volume.
+      if (stxn.txn.type === algosdk.TransactionType.stpf) {
+        flushCurrentGroup();
+        totalStpfTxns++;
+        totalStpfBytes += txnSize;
+        continue;
+      }
+
+      userTxnsInBlock++;
+      const group = stxn.txn.group;
+      if (group === undefined || !equalBytes(group, currentGroup)) {
+        flushCurrentGroup();
+      }
+
+      currentGroup = group;
+      currentGroupTxns++;
+
+      const signerAddr = (stxn.sgnr ?? stxn.txn.sender).toString();
+      groupSigners.add(signerAddr);
+
+      const auth = getTxnAuth(stxn);
+      sigsPerTxnArray.push(auth.numSigs);
       txnSizeArray.push(txnSize);
 
-      // Track totals for accurate calculations
-      totalTxnSizeWithoutSigs += txnSize - numSigs * 64; // Subtract Ed25519 sig bytes
-      totalSigs += numSigs;
-      totalTxns++;
+      totalTxnSizeWithoutAuth += txnSize - auth.existingAuthBytes;
+      totalSigs += auth.numSigs;
+      totalSinglePks += auth.numSinglePks;
+      totalMsigPks += auth.numMsigPks;
+      totalUserTxns++;
+
+      // Under group signing, each authorizing key signs once per atomic group.
+      if (auth.numSigs > 0) {
+        const signerKey = `${auth.kind}:${signerAddr}`;
+        if (!groupAuthedSigners.has(signerKey)) {
+          groupAuthedSigners.add(signerKey);
+          totalGroupSigs += auth.numSigs;
+          totalGroupSinglePks += auth.numSinglePks;
+          totalGroupMsigPks += auth.numMsigPks;
+        }
+      }
     }
 
-    saveCurrentGroup();
+    flushCurrentGroup();
+    paysetLengthArray.push(userTxnsInBlock);
   }
 
-  const avgTxnsPerSenderPerGroup = mean(txnsPerSenderPerGroupArray);
   const startRound = blocks[0]?.header.round ?? 0n;
 
   return {
-    avgTxnsPerSenderPerGroup,
-    totalTxnSizeWithoutSigs,
+    totalTxnSizeWithoutAuth,
     totalSigs,
-    totalTxns,
+    totalSinglePks,
+    totalMsigPks,
+    totalGroupSigs,
+    totalGroupSinglePks,
+    totalGroupMsigPks,
+    totalUserTxns,
+    totalStpfTxns,
+    totalStpfBytes,
     totalBlocks: blocks.length,
+    atomicGroupCount,
+    standaloneTxnCount,
     startRound,
     txnSizeArray,
     sigsPerTxnArray,
@@ -366,34 +522,27 @@ function analyzeBlocks(blocks: Block[]): BlockStats {
 
 // Statistics functions
 function mean(values: number[]): number {
-  return values.reduce((a, b) => a + b, 0) / values.length;
+  if (values.length === 0) return 0;
+  let sum = 0;
+  for (const v of values) sum += v;
+  return sum / values.length;
 }
 
 function stdDev(values: number[]): number {
+  if (values.length === 0) return 0;
   const avg = mean(values);
-  const variance = mean(values.map((x) => Math.pow(x - avg, 2)));
-  return Math.sqrt(variance);
+  let sumSq = 0;
+  for (const x of values) {
+    const d = x - avg;
+    sumSq += d * d;
+  }
+  return Math.sqrt(sumSq / values.length);
 }
 
-function percentile(values: number[], p: number): number {
-  if (values.length === 0) return 0;
-  const sorted = [...values].sort((a, b) => a - b);
+function percentileFromSorted(sorted: number[], p: number): number {
+  if (sorted.length === 0) return 0;
   const index = Math.max(0, Math.ceil((p / 100) * sorted.length) - 1);
   return sorted[index] ?? 0;
-}
-
-function median(values: number[]): number {
-  return percentile(values, 50);
-}
-
-function toMarkdownTable(
-  headers: string[],
-  rows: (string | number)[][],
-): string {
-  const headerRow = `| ${headers.join(" | ")} |`;
-  const separator = `| ${headers.map(() => "---").join(" | ")} |`;
-  const dataRows = rows.map((row) => `| ${row.join(" | ")} |`).join("\n");
-  return [headerRow, separator, dataRows].join("\n");
 }
 
 function getStats(values: number[]): {
@@ -421,25 +570,37 @@ function getStats(values: number[]): {
     };
   }
 
+  const sorted = [...values].sort((a, b) => a - b);
+
   return {
     mean: mean(values),
-    median: median(values),
+    median: percentileFromSorted(sorted, 50),
     stdDev: stdDev(values),
-    min: Math.min(...values),
-    max: Math.max(...values),
-    p75: percentile(values, 75),
-    p90: percentile(values, 90),
-    p95: percentile(values, 95),
-    p99: percentile(values, 99),
+    min: sorted[0] ?? 0,
+    max: sorted[sorted.length - 1] ?? 0,
+    p75: percentileFromSorted(sorted, 75),
+    p90: percentileFromSorted(sorted, 90),
+    p95: percentileFromSorted(sorted, 95),
+    p99: percentileFromSorted(sorted, 99),
   };
 }
 
-function logStatsTable(
+function toMarkdownTable(
+  headers: string[],
+  rows: (string | number)[][],
+): string {
+  const headerRow = `| ${headers.join(" | ")} |`;
+  const separator = `| ${headers.map(() => "---").join(" | ")} |`;
+  const dataRows = rows.map((row) => `| ${row.join(" | ")} |`).join("\n");
+  return [headerRow, separator, dataRows].join("\n");
+}
+
+function renderStatsTable(
   txnSizeStats: ReturnType<typeof getStats>,
   sigsPerTxnStats: ReturnType<typeof getStats>,
   txnsPerSenderStats: ReturnType<typeof getStats>,
   paysetLengthStats: ReturnType<typeof getStats>,
-) {
+): string {
   const headers = [
     "Metric",
     "Mean",
@@ -454,7 +615,6 @@ function logStatsTable(
   ];
 
   const table = new Table({ head: headers });
-
   const formatNum = (n: number, decimals = 2) => n.toFixed(decimals);
 
   const rows = [
@@ -483,7 +643,7 @@ function logStatsTable(
       formatNum(sigsPerTxnStats.p99, 3),
     ],
     [
-      "Txns/Sender/Group",
+      "Txns/Signer/Group",
       formatNum(txnsPerSenderStats.mean, 3),
       formatNum(txnsPerSenderStats.median, 3),
       formatNum(txnsPerSenderStats.stdDev, 3),
@@ -511,10 +671,7 @@ function logStatsTable(
   table.push(...rows);
   console.log(table.toString());
 
-  // Add to markdown output
-  markdownOutput.push("## Block Statistics\n");
-  markdownOutput.push(toMarkdownTable(headers, rows));
-  markdownOutput.push("");
+  return `## Block Statistics\n\n${toMarkdownTable(headers, rows)}\n`;
 }
 
 function getInfo(
@@ -523,31 +680,49 @@ function getInfo(
   includePk: boolean,
   stats: BlockStats,
 ): SchemeInfo {
-  const sigDivisor = signGroupId ? stats.avgTxnsPerSenderPerGroup : 1;
+  const sigs = signGroupId ? stats.totalGroupSigs : stats.totalSigs;
+  const singlePks = signGroupId
+    ? stats.totalGroupSinglePks
+    : stats.totalSinglePks;
+  const msigPks = signGroupId ? stats.totalGroupMsigPks : stats.totalMsigPks;
 
-  // Calculate total signature size
-  const totalSigSize = stats.totalSigs * (scheme.sigSize / sigDivisor);
-  
-  // Calculate total public key size if included
-  // Each unique sender needs their PK included once per group (when signing group)
-  // Or once per transaction (when not signing group)
-  const pkDivisor = signGroupId ? stats.avgTxnsPerSenderPerGroup : 1;
-  const totalPkSize = includePk ? stats.totalSigs * (scheme.pkSize / pkDivisor) : 0;
+  const totalSigSize = sigs * scheme.sigSize;
+  const totalSinglePkSize = includePk ? singlePks * scheme.pkSize : 0;
+  // Multisig subsigs require a 32-byte key/address hash even without full PKs,
+  // or the full PK when PKs are included in transactions.
+  const msigPkEntrySize =
+    includePk && scheme.pkSize > 0 ? scheme.pkSize : ED25519_PK_SIZE;
+  const totalMsigPkSize = msigPks * msigPkEntrySize;
 
-  const totalSize =
-    stats.totalTxnSizeWithoutSigs +
+  const totalUserSize =
+    stats.totalTxnSizeWithoutAuth +
     totalSigSize +
-    totalPkSize;
+    totalSinglePkSize +
+    totalMsigPkSize;
 
-  const maxBlockSize = 5e6 * stats.totalBlocks;
-  const measuredTps = stats.totalTxns / (BLOCK_TIME * stats.totalBlocks);
-  const maxTps = (maxBlockSize / totalSize) * measuredTps;
+  const avgTxnSize = totalUserSize / stats.totalUserTxns;
+  const avgStpfBytesPerBlock = stats.totalStpfBytes / stats.totalBlocks;
+  const availableBlockBytes = MAX_BLOCK_SIZE_BYTES - avgStpfBytesPerBlock;
+  const maxTps = availableBlockBytes / avgTxnSize / BLOCK_TIME;
 
   return {
-    avgTxnSize: totalSize / stats.totalTxns,
+    avgTxnSize,
     tps: maxTps,
-    blockSize: totalSize / stats.totalBlocks,
+    blockSize: (totalUserSize + stats.totalStpfBytes) / stats.totalBlocks,
   };
+}
+
+function getRequiredBlockSizeBytes(
+  info: SchemeInfo,
+  baseline: SchemeInfo,
+  stats: BlockStats,
+): number {
+  const avgStpfBytesPerBlock = stats.totalStpfBytes / stats.totalBlocks;
+  const availableBlockBytes = MAX_BLOCK_SIZE_BYTES - avgStpfBytesPerBlock;
+  return (
+    avgStpfBytesPerBlock +
+    availableBlockBytes * (info.avgTxnSize / baseline.avgTxnSize)
+  );
 }
 
 function getInfoRow(
@@ -556,17 +731,15 @@ function getInfoRow(
   signGroupId: boolean,
   includePk: boolean,
   stats: BlockStats,
-) {
+): string[] {
   const info = getInfo(scheme, signGroupId, includePk, stats);
-
   const tpsPercent = (info.tps / baseline.tps) * 100;
-  // Block size needed to match the baseline (Ed25519) max TPS.
-  const requiredBlockSize = 5e6 * (info.avgTxnSize / baseline.avgTxnSize);
+  const requiredBlockSize = getRequiredBlockSizeBytes(info, baseline, stats);
 
   return [
     scheme.name,
     scheme.primitive,
-    scheme.nistLevel ?? "N/A",
+    formatNistLevel(scheme),
     `${info.avgTxnSize.toFixed(0)} B`,
     `${(info.blockSize / 1000).toFixed(2)} KB`,
     info.tps.toFixed(0),
@@ -575,125 +748,14 @@ function getInfoRow(
   ];
 }
 
-// Main execution
-const blocks = await collectBlocks();
-const stats = analyzeBlocks(blocks);
-
-console.log("\n=== Analysis Results ===\n");
-
-console.log(
-  `\nAnalyzed ${stats.sigsPerTxnArray.length} txns across ${stats.totalBlocks} rounds (${stats.txnsPerSenderPerGroupArray.length} groups)`,
-);
-
-markdownOutput.push(`## Analysis Summary
-
-Analyzed **${stats.sigsPerTxnArray.length}** txns across **${stats.totalBlocks}** rounds (${stats.txnsPerSenderPerGroupArray.length} groups)\n`);
-
-const txnSizeStats = getStats(stats.txnSizeArray);
-const sigsPerTxnStats = getStats(stats.sigsPerTxnArray);
-const txnsPerSenderStats = getStats(stats.txnsPerSenderPerGroupArray);
-const paysetLengthStats = getStats(stats.paysetLengthArray);
-
-logStatsTable(
-  txnSizeStats,
-  sigsPerTxnStats,
-  txnsPerSenderStats,
-  paysetLengthStats,
-);
-
-const baseline = getInfo(ED25519, false, false, stats);
-
-// Table 1: No Group Signing, With PK
-const tableNoGroupWithPk = new Table({
-  head: ["Scheme", "Primitive", "NIST Level", "Avg Txn Size", "Avg Block Size", "Avg Max TPS", "TPS %", "Block Size for Current TPS"],
-});
-
-for (const scheme of schemes) {
-  tableNoGroupWithPk.push(getInfoRow(scheme, baseline, false, true, stats));
+function escapeXml(value: string): string {
+  return value
+    .replaceAll("&", "&amp;")
+    .replaceAll("<", "&lt;")
+    .replaceAll(">", "&gt;")
+    .replaceAll('"', "&quot;")
+    .replaceAll("'", "&apos;");
 }
-
-console.log("\nWithout Group Signing, With PK:");
-console.log(tableNoGroupWithPk.toString());
-
-// Table 2: With Group Signing, With PK
-const tableWithGroupWithPk = new Table({
-  head: ["Scheme", "Primitive", "NIST Level", "Avg Txn Size", "Avg Block Size", "Avg Max TPS", "TPS %", "Block Size for Current TPS"],
-});
-
-for (const scheme of schemes) {
-  tableWithGroupWithPk.push(getInfoRow(scheme, baseline, true, true, stats));
-}
-
-// Table 3: No Group Signing, No PK
-const tableNoGroupNoPk = new Table({
-  head: ["Scheme", "Primitive", "NIST Level", "Avg Txn Size", "Avg Block Size", "Avg Max TPS", "TPS %", "Block Size for Current TPS"],
-});
-
-for (const scheme of schemes) {
-  tableNoGroupNoPk.push(getInfoRow(scheme, baseline, false, false, stats));
-}
-
-console.log("\nWithout Group Signing, Without PK:");
-console.log(tableNoGroupNoPk.toString());
-
-// Table 2: With Group Signing, With PK
-console.log("\nWith Group Signing, With PK:");
-console.log(tableWithGroupWithPk.toString());
-
-// Table 4: With Group Signing, No PK
-const tableWithGroupNoPk = new Table({
-  head: ["Scheme", "Primitive", "NIST Level", "Avg Txn Size", "Avg Block Size", "Avg Max TPS", "TPS %", "Block Size for Current TPS"],
-});
-
-for (const scheme of schemes) {
-  tableWithGroupNoPk.push(getInfoRow(scheme, baseline, true, false, stats));
-}
-
-console.log("\nWith Group Signing, Without PK:");
-console.log(tableWithGroupNoPk.toString());
-
-// Generate markdown for comparison tables
-const comparisonHeaders = [
-  "Scheme",
-  "Primitive",
-  "NIST Level",
-  "Avg Txn Size",
-  "Avg Block Size",
-  "Avg Max TPS",
-  "TPS %",
-  "Block Size for Current TPS",
-];
-
-const noGroupWithPkRows = schemes.map((scheme) =>
-  getInfoRow(scheme, baseline, false, true, stats),
-);
-markdownOutput.push("## Without Group Signing, With PK\n");
-markdownOutput.push(toMarkdownTable(comparisonHeaders, noGroupWithPkRows));
-markdownOutput.push("");
-
-const noGroupNoPkRows = schemes.map((scheme) =>
-  getInfoRow(scheme, baseline, false, false, stats),
-);
-markdownOutput.push("## Without Group Signing, Without PK\n");
-markdownOutput.push(toMarkdownTable(comparisonHeaders, noGroupNoPkRows));
-markdownOutput.push("");
-
-const withGroupWithPkRows = schemes.map((scheme) =>
-  getInfoRow(scheme, baseline, true, true, stats),
-);
-markdownOutput.push("## With Group Signing, With PK\n");
-markdownOutput.push(toMarkdownTable(comparisonHeaders, withGroupWithPkRows));
-markdownOutput.push("");
-
-const withGroupNoPkRows = schemes.map((scheme) =>
-  getInfoRow(scheme, baseline, true, false, stats),
-);
-markdownOutput.push("## With Group Signing, Without PK\n");
-markdownOutput.push(toMarkdownTable(comparisonHeaders, withGroupNoPkRows));
-markdownOutput.push("");
-markdownOutput.push(
-  "\\* Ed25519, P-384, and P-521 offer classical security at the indicated NIST level but are not quantum-resistant.\n",
-);
 
 type ChartMetric = "tps" | "requiredBlockSize";
 
@@ -703,17 +765,17 @@ function generateChartSvg(
   stats: BlockStats,
   metric: ChartMetric,
 ): string {
-  const levelColors: Record<string, string> = {
-    "1": "#4C78A8",
-    "2": "#54A24B",
-    "3": "#F58518",
-    "5": "#B279A2",
+  const levelColors: Record<NistLevel, string> = {
+    1: "#4C78A8",
+    2: "#54A24B",
+    3: "#F58518",
+    5: "#B279A2",
   };
-  const legendEntries = [
-    { label: "NIST Level 1", color: levelColors["1"] },
-    { label: "NIST Level 2", color: levelColors["2"] },
-    { label: "NIST Level 3", color: levelColors["3"] },
-    { label: "NIST Level 5", color: levelColors["5"] },
+  const legendEntries: { label: string; color: string }[] = [
+    { label: "NIST Level 1", color: levelColors[1] },
+    { label: "NIST Level 2", color: levelColors[2] },
+    { label: "NIST Level 3", color: levelColors[3] },
+    { label: "NIST Level 5", color: levelColors[5] },
   ];
 
   const pkOptions = [
@@ -721,16 +783,15 @@ function generateChartSvg(
     { label: "Without PK", includePk: false, opacity: 0.4 },
   ];
 
+  const maxBlockMb = MAX_BLOCK_SIZE_BYTES / 1e6;
   const config =
     metric === "tps"
       ? {
           title: "Max TPS by signature scheme",
-          subtitle:
-            "Without group signing — percentage of the Ed25519 baseline, at a 5 MB block limit",
+          subtitle: `Without group signing — percentage of the Ed25519 baseline, at a ${maxBlockMb} MB block limit`,
           tickStep: 20,
           getValue: (scheme: Scheme, includePk: boolean) =>
-            (getInfo(scheme, false, includePk, stats).tps / baseline.tps) *
-            100,
+            (getInfo(scheme, false, includePk, stats).tps / baseline.tps) * 100,
           formatTick: (value: number) => `${value}%`,
           formatValue: (value: number) => `${value.toFixed(0)}%`,
         }
@@ -740,26 +801,25 @@ function generateChartSvg(
             "Without group signing — block size needed to maintain the Ed25519 baseline TPS",
           tickStep: 50,
           getValue: (scheme: Scheme, includePk: boolean) =>
-            5 *
-            (getInfo(scheme, false, includePk, stats).avgTxnSize /
-              baseline.avgTxnSize),
+            getRequiredBlockSizeBytes(
+              getInfo(scheme, false, includePk, stats),
+              baseline,
+              stats,
+            ) / 1e6,
           formatTick: (value: number) => `${value} MB`,
-          formatValue: (value: number) => `${value.toFixed(0)} MB`,
+          formatValue: (value: number) =>
+            value < 10 ? `${value.toFixed(1)} MB` : `${value.toFixed(0)} MB`,
         };
 
-  const rows = schemes.map((scheme) => {
-    const nistLevel = String(scheme.nistLevel ?? "");
-    const levelKey = nistLevel.replace("*", "");
-    return {
-      scheme,
-      color: levelColors[levelKey] ?? "#9CA3AF",
-      isClassical: nistLevel.endsWith("*"),
-      values: pkOptions.map((option) => ({
-        ...option,
-        value: config.getValue(scheme, option.includePk),
-      })),
-    };
-  });
+  const rows = schemes.map((scheme) => ({
+    scheme,
+    color: levelColors[scheme.nistLevel],
+    isClassical: !scheme.quantumResistant,
+    values: pkOptions.map((option) => ({
+      ...option,
+      value: config.getValue(scheme, option.includePk),
+    })),
+  }));
 
   const maxValue = Math.max(
     ...rows.flatMap((row) => row.values.map((v) => v.value)),
@@ -776,7 +836,10 @@ function generateChartSvg(
   const plotWidth = plotRight - plotLeft;
   const barHeight = 12;
   const barGap = 4;
-  const groupHeight = pkOptions.length * barHeight + (pkOptions.length - 1) * barGap;
+  const groupHeight =
+    pkOptions.length * barHeight + (pkOptions.length - 1) * barGap;
+
+  const sampleSummary = `Based on ${stats.totalUserTxns.toLocaleString("en-US")} user transactions across ${stats.totalBlocks.toLocaleString("en-US")} rounds starting at round ${stats.startRound} (${stats.atomicGroupCount.toLocaleString("en-US")} atomic groups)`;
 
   const parts: string[] = [];
   parts.push(
@@ -787,20 +850,20 @@ function generateChartSvg(
   );
   parts.push(`<rect width="${width}" height="${height}" fill="#ffffff"/>`);
   parts.push(
-    `<text x="${plotLeft}" y="28" font-size="20" font-weight="700" fill="#1f2937">${config.title}</text>`,
+    `<text x="${plotLeft}" y="28" font-size="20" font-weight="700" fill="#1f2937">${escapeXml(config.title)}</text>`,
   );
   parts.push(
-    `<text x="${plotLeft}" y="48" font-size="12" fill="#6b7280">${config.subtitle}</text>`,
+    `<text x="${plotLeft}" y="48" font-size="12" fill="#6b7280">${escapeXml(config.subtitle)}</text>`,
   );
   parts.push(
-    `<text x="${plotLeft}" y="66" font-size="11" fill="#6b7280">Based on ${stats.totalTxns.toLocaleString("en-US")} transactions across ${stats.totalBlocks.toLocaleString("en-US")} rounds starting at round ${stats.startRound} (${stats.txnsPerSenderPerGroupArray.length.toLocaleString("en-US")} groups)</text>`,
+    `<text x="${plotLeft}" y="66" font-size="11" fill="#6b7280">${escapeXml(sampleSummary)}</text>`,
   );
 
   legendEntries.forEach((entry, i) => {
     const x = plotLeft + i * 105;
     parts.push(
       `<rect x="${x}" y="84" width="10" height="10" fill="${entry.color}"/>`,
-      `<text x="${x + 15}" y="93" font-size="11" fill="#374151">${entry.label}</text>`,
+      `<text x="${x + 15}" y="93" font-size="11" fill="#374151">${escapeXml(entry.label)}</text>`,
     );
   });
   const classicalX = plotLeft + legendEntries.length * 105;
@@ -814,7 +877,7 @@ function generateChartSvg(
     const x = plotLeft + i * 115;
     parts.push(
       `<rect x="${x}" y="104" width="10" height="10" fill="#6b7280" opacity="${option.opacity}"/>`,
-      `<text x="${x + 15}" y="113" font-size="11" fill="#374151">${option.label}</text>`,
+      `<text x="${x + 15}" y="113" font-size="11" fill="#374151">${escapeXml(option.label)}</text>`,
     );
   });
   parts.push(
@@ -825,7 +888,7 @@ function generateChartSvg(
     const x = plotLeft + (tick / axisMax) * plotWidth;
     parts.push(
       `<line x1="${x}" y1="${chartTop}" x2="${x}" y2="${contentBottom + 12}" stroke="#e5e7eb" stroke-width="1"/>`,
-      `<text x="${x}" y="${contentBottom + 28}" text-anchor="middle" font-size="11" fill="#6b7280">${config.formatTick(tick)}</text>`,
+      `<text x="${x}" y="${contentBottom + 28}" text-anchor="middle" font-size="11" fill="#6b7280">${escapeXml(config.formatTick(tick))}</text>`,
     );
   }
 
@@ -833,16 +896,13 @@ function generateChartSvg(
     const top = chartTop + rowIndex * rowHeight;
     const centerY = top + rowHeight / 2;
     parts.push(
-      `<text x="${plotLeft - 10}" y="${centerY + 4}" text-anchor="end" font-size="12" fill="#1f2937">${row.scheme.name}</text>`,
+      `<text x="${plotLeft - 10}" y="${centerY + 4}" text-anchor="end" font-size="12" fill="#1f2937">${escapeXml(row.scheme.name)}</text>`,
     );
 
     const groupTop = top + (rowHeight - groupHeight) / 2;
     row.values.forEach((value, valueIndex) => {
       const y = groupTop + valueIndex * (barHeight + barGap);
-      const barWidth = Math.max(
-        0,
-        (value.value / axisMax) * plotWidth,
-      );
+      const barWidth = Math.max(0, (value.value / axisMax) * plotWidth);
       parts.push(
         `<rect x="${plotLeft}" y="${y}" width="${barWidth.toFixed(2)}" height="${barHeight}" fill="${row.color}" opacity="${value.opacity}"/>`,
       );
@@ -852,7 +912,7 @@ function generateChartSvg(
         );
       }
       parts.push(
-        `<text x="${(plotLeft + barWidth + 4).toFixed(2)}" y="${y + barHeight - 2}" font-size="9" fill="#4b5563">${config.formatValue(value.value)}</text>`,
+        `<text x="${(plotLeft + barWidth + 4).toFixed(2)}" y="${y + barHeight - 2}" font-size="9" fill="#4b5563">${escapeXml(config.formatValue(value.value))}</text>`,
       );
     });
   });
@@ -861,14 +921,97 @@ function generateChartSvg(
   return parts.join("\n");
 }
 
+// Main execution
+const blocks = await collectBlocks();
+const stats = analyzeBlocks(blocks);
+
+console.log("\n=== Analysis Results ===\n");
+console.log(
+  `\nAnalyzed ${stats.totalUserTxns} user txns (+ ${stats.totalStpfTxns} state proofs) across ${stats.totalBlocks} rounds (${stats.atomicGroupCount} atomic groups, ${stats.standaloneTxnCount} standalone txns)`,
+);
+
+const markdownOutput: string[] = [];
+markdownOutput.push(`## Analysis Summary
+
+Analyzed **${stats.totalUserTxns.toLocaleString("en-US")}** user txns (+ ${stats.totalStpfTxns} state proofs modeled as fixed per-block overhead) across **${stats.totalBlocks.toLocaleString("en-US")}** rounds starting at round \`${stats.startRound}\` (${stats.atomicGroupCount.toLocaleString("en-US")} atomic groups, ${stats.standaloneTxnCount.toLocaleString("en-US")} standalone txns)\n`);
+
+const txnSizeStats = getStats(stats.txnSizeArray);
+const sigsPerTxnStats = getStats(stats.sigsPerTxnArray);
+const txnsPerSenderStats = getStats(stats.txnsPerSenderPerGroupArray);
+const paysetLengthStats = getStats(stats.paysetLengthArray);
+
+markdownOutput.push(
+  renderStatsTable(
+    txnSizeStats,
+    sigsPerTxnStats,
+    txnsPerSenderStats,
+    paysetLengthStats,
+  ),
+);
+
+const baseline = getInfo(ED25519, false, false, stats);
+
+const comparisonHeaders = [
+  "Scheme",
+  "Primitive",
+  "NIST Level",
+  "Avg Txn Size",
+  "Avg Block Size",
+  "Avg Max TPS",
+  "TPS %",
+  "Block Size for Current TPS",
+];
+
+const scenarios = [
+  {
+    title: "Without Group Signing, With PK",
+    signGroupId: false,
+    includePk: true,
+  },
+  {
+    title: "Without Group Signing, Without PK",
+    signGroupId: false,
+    includePk: false,
+  },
+  {
+    title: "With Group Signing, With PK",
+    signGroupId: true,
+    includePk: true,
+  },
+  {
+    title: "With Group Signing, Without PK",
+    signGroupId: true,
+    includePk: false,
+  },
+];
+
+for (const scenario of scenarios) {
+  const rows = schemes.map((scheme) =>
+    getInfoRow(scheme, baseline, scenario.signGroupId, scenario.includePk, stats),
+  );
+
+  const table = new Table({ head: comparisonHeaders });
+  table.push(...rows);
+  console.log(`\n${scenario.title}:`);
+  console.log(table.toString());
+
+  markdownOutput.push(`## ${scenario.title}\n`);
+  markdownOutput.push(toMarkdownTable(comparisonHeaders, rows));
+  markdownOutput.push("");
+}
+
+markdownOutput.push(
+  "\\* Ed25519, P-384, and P-521 offer classical security at the indicated NIST level but are not quantum-resistant.\n",
+);
+
 // Write markdown file
 const mdContent = `# Algorand Post-Quantum Scaling Analysis
 
 ## Charts
 
-![Max TPS by signature scheme](results.svg)
+![Max TPS by signature scheme](${CHART_FILE})
 
-![Required block size by signature scheme](results-block-size.svg)
+![Required block size by signature scheme](${BLOCK_SIZE_CHART_FILE})
 
 ${markdownOutput.join("\n")}`;
 

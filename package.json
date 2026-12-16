@@ -3,15 +3,17 @@
   "module": "index.ts",
   "type": "module",
   "private": true,
+  "scripts": {
+    "start": "bun run index.ts",
+    "typecheck": "tsc --noEmit"
+  },
   "devDependencies": {
     "@types/bun": "latest",
-    "prettier": "^3.8.1"
-  },
-  "peerDependencies": {
+    "prettier": "^3.8.1",
     "typescript": "^5"
   },
   "dependencies": {
-    "algosdk": "^3.5.2",
+    "algosdk": "^3.9.0",
     "cli-table3": "^0.6.5"
   }
 }
