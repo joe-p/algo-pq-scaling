@@ -101,7 +101,7 @@ const ML_DSA_87 = {
 
 const SLH_DSA_128S = {
   name: "SLH_DSA_128S",
-  primitive: "Hash-based",
+  primitive: "Hashes",
   sigSize: 7856,
   pkSize: 32,
   nistLevel: 1,
@@ -109,7 +109,7 @@ const SLH_DSA_128S = {
 
 const SLH_DSA_192S = {
   name: "SLH_DSA_192S",
-  primitive: "Hash-based",
+  primitive: "Hashes",
   sigSize: 16224,
   pkSize: 48,
   nistLevel: 3,
@@ -117,7 +117,7 @@ const SLH_DSA_192S = {
 
 const SLH_DSA_256S = {
   name: "SLH_DSA_256S",
-  primitive: "Hash-based",
+  primitive: "Hashes",
   sigSize: 29792,
   pkSize: 64,
   nistLevel: 5,
