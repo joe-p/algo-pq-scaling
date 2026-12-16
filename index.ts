@@ -821,6 +821,12 @@ function generateChartSvg(
 // Write markdown file
 const mdContent = `# Algorand Post-Quantum Scaling Analysis
 
+## Charts
+
+![Max TPS by signature scheme](results.svg)
+
+![Required block size by signature scheme](results-block-size.svg)
+
 ${markdownOutput.join("\n")}`;
 
 writeFileSync(OUTPUT_FILE, mdContent, "utf8");

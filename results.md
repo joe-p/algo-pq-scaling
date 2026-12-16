@@ -1,5 +1,11 @@
 # Algorand Post-Quantum Scaling Analysis
 
+## Charts
+
+![Max TPS by signature scheme](results.svg)
+
+![Required block size by signature scheme](results-block-size.svg)
+
 ## Analysis Summary
 
 Analyzed **23900** txns across **1000** rounds (18587 groups)
