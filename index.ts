@@ -11,7 +11,7 @@ import { join } from "node:path";
 
 const ROUNDS = 1_000;
 const BLOCKS_DIR = "data/blocks";
-const OUTPUT_FILE = "results.md";
+const README_FILE = "README.md";
 const CHART_FILE = "results.svg";
 const BLOCK_SIZE_CHART_FILE = "results-block-size.svg";
 
@@ -829,8 +829,8 @@ const mdContent = `# Algorand Post-Quantum Scaling Analysis
 
 ${markdownOutput.join("\n")}`;
 
-writeFileSync(OUTPUT_FILE, mdContent, "utf8");
-console.log(`\nMarkdown report written to: ${OUTPUT_FILE}`);
+writeFileSync(README_FILE, mdContent, "utf8");
+console.log(`\nMarkdown report written to: ${README_FILE}`);
 
 // Write SVG charts
 writeFileSync(
