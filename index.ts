@@ -522,6 +522,8 @@ function getInfoRow(
   const info = getInfo(scheme, signGroupId, includePk, stats);
 
   const tpsMultiplier = info.tps / baseline.tps;
+  // Block size needed to match the baseline (Ed25519) max TPS.
+  const requiredBlockSize = 5e6 * (info.avgTxnSize / baseline.avgTxnSize);
 
   return [
     scheme.name,
@@ -530,6 +532,7 @@ function getInfoRow(
     `${(info.blockSize / 1000).toFixed(2)} KB`,
     info.tps.toFixed(0),
     `${tpsMultiplier.toFixed(2)}x`,
+    `${(requiredBlockSize / 1e6).toFixed(2)} MB`,
   ];
 }
 
@@ -563,7 +566,7 @@ const baseline = getInfo(ED25519, false, false, stats);
 
 // Table 1: No Group Signing, With PK
 const tableNoGroupWithPk = new Table({
-  head: ["Scheme", "NIST Level", "Avg Txn Size", "Avg Block Size", "Avg Max TPS", "TPS Mult"],
+  head: ["Scheme", "NIST Level", "Avg Txn Size", "Avg Block Size", "Avg Max TPS", "TPS Mult", "Block Size for Current TPS"],
 });
 
 for (const scheme of schemes) {
@@ -575,7 +578,7 @@ console.log(tableNoGroupWithPk.toString());
 
 // Table 2: With Group Signing, With PK
 const tableWithGroupWithPk = new Table({
-  head: ["Scheme", "NIST Level", "Avg Txn Size", "Avg Block Size", "Avg Max TPS", "TPS Mult"],
+  head: ["Scheme", "NIST Level", "Avg Txn Size", "Avg Block Size", "Avg Max TPS", "TPS Mult", "Block Size for Current TPS"],
 });
 
 for (const scheme of schemes) {
@@ -584,7 +587,7 @@ for (const scheme of schemes) {
 
 // Table 3: No Group Signing, No PK
 const tableNoGroupNoPk = new Table({
-  head: ["Scheme", "NIST Level", "Avg Txn Size", "Avg Block Size", "Avg Max TPS", "TPS Mult"],
+  head: ["Scheme", "NIST Level", "Avg Txn Size", "Avg Block Size", "Avg Max TPS", "TPS Mult", "Block Size for Current TPS"],
 });
 
 for (const scheme of schemes) {
@@ -600,7 +603,7 @@ console.log(tableWithGroupWithPk.toString());
 
 // Table 4: With Group Signing, No PK
 const tableWithGroupNoPk = new Table({
-  head: ["Scheme", "NIST Level", "Avg Txn Size", "Avg Block Size", "Avg Max TPS", "TPS Mult"],
+  head: ["Scheme", "NIST Level", "Avg Txn Size", "Avg Block Size", "Avg Max TPS", "TPS Mult", "Block Size for Current TPS"],
 });
 
 for (const scheme of schemes) {
@@ -618,6 +621,7 @@ const comparisonHeaders = [
   "Avg Block Size",
   "Avg Max TPS",
   "TPS Mult",
+  "Block Size for Current TPS",
 ];
 
 const noGroupWithPkRows = schemes.map((scheme) =>
