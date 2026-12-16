@@ -151,6 +151,7 @@ type BlockStats = {
   totalSigs: number;
   totalTxns: number;
   totalBlocks: number;
+  startRound: bigint;
   txnSizeArray: number[];
   sigsPerTxnArray: number[];
   txnsPerSenderPerGroupArray: number[];
@@ -305,6 +306,7 @@ function analyzeBlocks(blocks: Block[]): BlockStats {
   }
 
   const avgTxnsPerSenderPerGroup = mean(txnsPerSenderPerGroupArray);
+  const startRound = blocks[0]?.header.round ?? 0n;
 
   return {
     avgTxnsPerSenderPerGroup,
@@ -312,6 +314,7 @@ function analyzeBlocks(blocks: Block[]): BlockStats {
     totalSigs,
     totalTxns,
     totalBlocks: blocks.length,
+    startRound,
     txnSizeArray,
     sigsPerTxnArray,
     txnsPerSenderPerGroupArray,
@@ -694,9 +697,10 @@ function generateTpsChartSvg(
   const axisMax = Math.ceil(maxPercent / 20) * 20;
 
   const width = 960;
-  const chartTop = 108;
+  const chartTop = 128;
   const rowHeight = 40;
-  const height = chartTop + rows.length * rowHeight + 40;
+  const contentBottom = chartTop + rows.length * rowHeight;
+  const height = contentBottom + 40;
   const plotLeft = 180;
   const plotRight = width - 70;
   const plotWidth = plotRight - plotLeft;
@@ -718,37 +722,40 @@ function generateTpsChartSvg(
   parts.push(
     `<text x="${plotLeft}" y="48" font-size="12" fill="#6b7280">Without group signing — percentage of the Ed25519 baseline, at a 5 MB block limit</text>`,
   );
+  parts.push(
+    `<text x="${plotLeft}" y="66" font-size="11" fill="#6b7280">Based on ${stats.totalTxns.toLocaleString("en-US")} transactions across ${stats.totalBlocks.toLocaleString("en-US")} rounds starting at round ${stats.startRound} (${stats.txnsPerSenderPerGroupArray.length.toLocaleString("en-US")} groups)</text>`,
+  );
 
   legendEntries.forEach((entry, i) => {
     const x = plotLeft + i * 105;
     parts.push(
-      `<rect x="${x}" y="64" width="10" height="10" fill="${entry.color}"/>`,
-      `<text x="${x + 15}" y="73" font-size="11" fill="#374151">${entry.label}</text>`,
+      `<rect x="${x}" y="84" width="10" height="10" fill="${entry.color}"/>`,
+      `<text x="${x + 15}" y="93" font-size="11" fill="#374151">${entry.label}</text>`,
     );
   });
   const classicalX = plotLeft + legendEntries.length * 105;
   parts.push(
-    `<rect x="${classicalX}" y="64" width="10" height="10" fill="#9CA3AF"/>`,
-    `<rect x="${classicalX}" y="64" width="10" height="10" fill="url(#classical-hatch)"/>`,
-    `<text x="${classicalX + 15}" y="73" font-size="11" fill="#374151">Classical (not quantum-resistant)</text>`,
+    `<rect x="${classicalX}" y="84" width="10" height="10" fill="#9CA3AF"/>`,
+    `<rect x="${classicalX}" y="84" width="10" height="10" fill="url(#classical-hatch)"/>`,
+    `<text x="${classicalX + 15}" y="93" font-size="11" fill="#374151">Classical (not quantum-resistant)</text>`,
   );
 
   pkOptions.forEach((option, i) => {
     const x = plotLeft + i * 115;
     parts.push(
-      `<rect x="${x}" y="84" width="10" height="10" fill="#6b7280" opacity="${option.opacity}"/>`,
-      `<text x="${x + 15}" y="93" font-size="11" fill="#374151">${option.label}</text>`,
+      `<rect x="${x}" y="104" width="10" height="10" fill="#6b7280" opacity="${option.opacity}"/>`,
+      `<text x="${x + 15}" y="113" font-size="11" fill="#374151">${option.label}</text>`,
     );
   });
   parts.push(
-    `<text x="${plotLeft + pkOptions.length * 115}" y="93" font-size="11" fill="#6b7280">(top / bottom bar)</text>`,
+    `<text x="${plotLeft + pkOptions.length * 115}" y="113" font-size="11" fill="#6b7280">(top / bottom bar)</text>`,
   );
 
   for (let tick = 0; tick <= axisMax; tick += 20) {
     const x = plotLeft + (tick / axisMax) * plotWidth;
     parts.push(
-      `<line x1="${x}" y1="${chartTop}" x2="${x}" y2="${height - 28}" stroke="#e5e7eb" stroke-width="1"/>`,
-      `<text x="${x}" y="${height - 12}" text-anchor="middle" font-size="11" fill="#6b7280">${tick}%</text>`,
+      `<line x1="${x}" y1="${chartTop}" x2="${x}" y2="${contentBottom + 12}" stroke="#e5e7eb" stroke-width="1"/>`,
+      `<text x="${x}" y="${contentBottom + 28}" text-anchor="middle" font-size="11" fill="#6b7280">${tick}%</text>`,
     );
   }
 
