@@ -13,6 +13,7 @@ const ROUNDS = 1_000;
 const BLOCKS_DIR = "data/blocks";
 const OUTPUT_FILE = "results.md";
 const CHART_FILE = "results.svg";
+const BLOCK_SIZE_CHART_FILE = "results-block-size.svg";
 
 const markdownOutput: string[] = [];
 
@@ -651,10 +652,13 @@ markdownOutput.push(
   "\\* Ed25519, P-384, and P-521 offer classical security at the indicated NIST level but are not quantum-resistant.\n",
 );
 
-function generateTpsChartSvg(
+type ChartMetric = "tps" | "requiredBlockSize";
+
+function generateChartSvg(
   schemes: Scheme[],
   baseline: SchemeInfo,
   stats: BlockStats,
+  metric: ChartMetric,
 ): string {
   const levelColors: Record<string, string> = {
     "1": "#4C78A8",
@@ -674,6 +678,32 @@ function generateTpsChartSvg(
     { label: "Without PK", includePk: false, opacity: 0.4 },
   ];
 
+  const config =
+    metric === "tps"
+      ? {
+          title: "Max TPS by signature scheme",
+          subtitle:
+            "Without group signing — percentage of the Ed25519 baseline, at a 5 MB block limit",
+          tickStep: 20,
+          getValue: (scheme: Scheme, includePk: boolean) =>
+            (getInfo(scheme, false, includePk, stats).tps / baseline.tps) *
+            100,
+          formatTick: (value: number) => `${value}%`,
+          formatValue: (value: number) => `${value.toFixed(0)}%`,
+        }
+      : {
+          title: "Required block size by signature scheme",
+          subtitle:
+            "Without group signing — block size needed to maintain the Ed25519 baseline TPS",
+          tickStep: 50,
+          getValue: (scheme: Scheme, includePk: boolean) =>
+            5 *
+            (getInfo(scheme, false, includePk, stats).avgTxnSize /
+              baseline.avgTxnSize),
+          formatTick: (value: number) => `${value} MB`,
+          formatValue: (value: number) => `${value.toFixed(0)} MB`,
+        };
+
   const rows = schemes.map((scheme) => {
     const nistLevel = String(scheme.nistLevel ?? "");
     const levelKey = nistLevel.replace("*", "");
@@ -683,18 +713,15 @@ function generateTpsChartSvg(
       isClassical: nistLevel.endsWith("*"),
       values: pkOptions.map((option) => ({
         ...option,
-        percent:
-          (getInfo(scheme, false, option.includePk, stats).tps /
-            baseline.tps) *
-          100,
+        value: config.getValue(scheme, option.includePk),
       })),
     };
   });
 
-  const maxPercent = Math.max(
-    ...rows.flatMap((row) => row.values.map((v) => v.percent)),
+  const maxValue = Math.max(
+    ...rows.flatMap((row) => row.values.map((v) => v.value)),
   );
-  const axisMax = Math.ceil(maxPercent / 20) * 20;
+  const axisMax = Math.ceil(maxValue / config.tickStep) * config.tickStep;
 
   const width = 960;
   const chartTop = 128;
@@ -717,10 +744,10 @@ function generateTpsChartSvg(
   );
   parts.push(`<rect width="${width}" height="${height}" fill="#ffffff"/>`);
   parts.push(
-    `<text x="${plotLeft}" y="28" font-size="20" font-weight="700" fill="#1f2937">Max TPS by signature scheme</text>`,
+    `<text x="${plotLeft}" y="28" font-size="20" font-weight="700" fill="#1f2937">${config.title}</text>`,
   );
   parts.push(
-    `<text x="${plotLeft}" y="48" font-size="12" fill="#6b7280">Without group signing — percentage of the Ed25519 baseline, at a 5 MB block limit</text>`,
+    `<text x="${plotLeft}" y="48" font-size="12" fill="#6b7280">${config.subtitle}</text>`,
   );
   parts.push(
     `<text x="${plotLeft}" y="66" font-size="11" fill="#6b7280">Based on ${stats.totalTxns.toLocaleString("en-US")} transactions across ${stats.totalBlocks.toLocaleString("en-US")} rounds starting at round ${stats.startRound} (${stats.txnsPerSenderPerGroupArray.length.toLocaleString("en-US")} groups)</text>`,
@@ -751,11 +778,11 @@ function generateTpsChartSvg(
     `<text x="${plotLeft + pkOptions.length * 115}" y="113" font-size="11" fill="#6b7280">(top / bottom bar)</text>`,
   );
 
-  for (let tick = 0; tick <= axisMax; tick += 20) {
+  for (let tick = 0; tick <= axisMax; tick += config.tickStep) {
     const x = plotLeft + (tick / axisMax) * plotWidth;
     parts.push(
       `<line x1="${x}" y1="${chartTop}" x2="${x}" y2="${contentBottom + 12}" stroke="#e5e7eb" stroke-width="1"/>`,
-      `<text x="${x}" y="${contentBottom + 28}" text-anchor="middle" font-size="11" fill="#6b7280">${tick}%</text>`,
+      `<text x="${x}" y="${contentBottom + 28}" text-anchor="middle" font-size="11" fill="#6b7280">${config.formatTick(tick)}</text>`,
     );
   }
 
@@ -771,7 +798,7 @@ function generateTpsChartSvg(
       const y = groupTop + valueIndex * (barHeight + barGap);
       const barWidth = Math.max(
         0,
-        (value.percent / axisMax) * plotWidth,
+        (value.value / axisMax) * plotWidth,
       );
       parts.push(
         `<rect x="${plotLeft}" y="${y}" width="${barWidth.toFixed(2)}" height="${barHeight}" fill="${row.color}" opacity="${value.opacity}"/>`,
@@ -782,7 +809,7 @@ function generateTpsChartSvg(
         );
       }
       parts.push(
-        `<text x="${(plotLeft + barWidth + 4).toFixed(2)}" y="${y + barHeight - 2}" font-size="9" fill="#4b5563">${value.percent.toFixed(0)}%</text>`,
+        `<text x="${(plotLeft + barWidth + 4).toFixed(2)}" y="${y + barHeight - 2}" font-size="9" fill="#4b5563">${config.formatValue(value.value)}</text>`,
       );
     });
   });
@@ -799,6 +826,17 @@ ${markdownOutput.join("\n")}`;
 writeFileSync(OUTPUT_FILE, mdContent, "utf8");
 console.log(`\nMarkdown report written to: ${OUTPUT_FILE}`);
 
-// Write SVG chart
-writeFileSync(CHART_FILE, generateTpsChartSvg(schemes, baseline, stats), "utf8");
+// Write SVG charts
+writeFileSync(
+  CHART_FILE,
+  generateChartSvg(schemes, baseline, stats, "tps"),
+  "utf8",
+);
 console.log(`Chart written to: ${CHART_FILE}`);
+
+writeFileSync(
+  BLOCK_SIZE_CHART_FILE,
+  generateChartSvg(schemes, baseline, stats, "requiredBlockSize"),
+  "utf8",
+);
+console.log(`Chart written to: ${BLOCK_SIZE_CHART_FILE}`);
