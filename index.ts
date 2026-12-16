@@ -21,72 +21,84 @@ const ED25519 = {
   name: "Ed25519",
   sigSize: 64,
   pkSize: 0,
+  nistLevel: "1*", 
 };
 
 const FALCON_512 = {
   name: "FALCON-512",
   sigSize: 666,
   pkSize: 897,
+  nistLevel: 1,
 };
 
 const FALCON_1024 = {
   name: "FALCON-1024",
   sigSize: 1280,
   pkSize: 1793,
+  nistLevel: 5,
 };
 
 const HAWK = {
   name: "HAWK",
   sigSize: 555,
   pkSize: 1024,
+  nistLevel: 1,
 };
 
 const MAYO_1 = {
   name: "MAYO_1",
   sigSize: 454,
   pkSize: 1420,
+  nistLevel: 1,
 };
 
 const MAYO_2 = {
   name: "MAYO_2",
   sigSize: 186,
   pkSize: 4912,
+  nistLevel: 1,
 };
 
 const ML_DSA_44 = {
   name: "ML_DSA_44",
   sigSize: 2420,
   pkSize: 1312,
+  nistLevel: 2,
 };
 
 const ML_DSA_65 = {
   name: "ML_DSA_65",
   sigSize: 3309,
   pkSize: 1952,
+  nistLevel: 3,
 };
 
 const ML_DSA_87 = {
   name: "ML_DSA_87",
   sigSize: 4627,
   pkSize: 2592,
+  nistLevel: 5,
 };
 
 const SLH_DSA_128S = {
   name: "SLH_DSA_128S",
   sigSize: 7856,
   pkSize: 32,
+  nistLevel: 1,
 };
 
 const SLH_DSA_192S = {
   name: "SLH_DSA_192S",
   sigSize: 16224,
   pkSize: 48,
+  nistLevel: 3,
 };
 
 const SLH_DSA_256S = {
   name: "SLH_DSA_256S",
   sigSize: 29792,
   pkSize: 64,
+  nistLevel: 5,
 };
 
 const schemes = [
@@ -104,10 +116,18 @@ const schemes = [
   SLH_DSA_256S,
 ];
 
+// Sort schemes by NIST security level, then alphabetically by name
+schemes.sort((a, b) => {
+  const levelA = Number.parseInt(String(a.nistLevel));
+  const levelB = Number.parseInt(String(b.nistLevel));
+  return levelA - levelB || a.name.localeCompare(b.name);
+});
+
 type Scheme = {
   name: string;
   sigSize: number;
   pkSize: number;
+  nistLevel: number | string | null;
 };
 
 type SchemeInfo = {
@@ -489,6 +509,7 @@ function getInfoRow(
 
   return [
     scheme.name,
+    scheme.nistLevel ?? "N/A",
     `${info.avgTxnSize.toFixed(0)} B`,
     `${(info.blockSize / 1000).toFixed(2)} KB`,
     info.tps.toFixed(0),
@@ -526,7 +547,7 @@ const baseline = getInfo(ED25519, false, false, stats);
 
 // Table 1: No Group Signing, With PK
 const tableNoGroupWithPk = new Table({
-  head: ["Scheme", "Avg Txn Size", "Avg Block Size", "Avg Max TPS", "TPS Mult"],
+  head: ["Scheme", "NIST Level", "Avg Txn Size", "Avg Block Size", "Avg Max TPS", "TPS Mult"],
 });
 
 for (const scheme of schemes) {
@@ -538,7 +559,7 @@ console.log(tableNoGroupWithPk.toString());
 
 // Table 2: With Group Signing, With PK
 const tableWithGroupWithPk = new Table({
-  head: ["Scheme", "Avg Txn Size", "Avg Block Size", "Avg Max TPS", "TPS Mult"],
+  head: ["Scheme", "NIST Level", "Avg Txn Size", "Avg Block Size", "Avg Max TPS", "TPS Mult"],
 });
 
 for (const scheme of schemes) {
@@ -547,7 +568,7 @@ for (const scheme of schemes) {
 
 // Table 3: No Group Signing, No PK
 const tableNoGroupNoPk = new Table({
-  head: ["Scheme", "Avg Txn Size", "Avg Block Size", "Avg Max TPS", "TPS Mult"],
+  head: ["Scheme", "NIST Level", "Avg Txn Size", "Avg Block Size", "Avg Max TPS", "TPS Mult"],
 });
 
 for (const scheme of schemes) {
@@ -563,7 +584,7 @@ console.log(tableWithGroupWithPk.toString());
 
 // Table 4: With Group Signing, No PK
 const tableWithGroupNoPk = new Table({
-  head: ["Scheme", "Avg Txn Size", "Avg Block Size", "Avg Max TPS", "TPS Mult"],
+  head: ["Scheme", "NIST Level", "Avg Txn Size", "Avg Block Size", "Avg Max TPS", "TPS Mult"],
 });
 
 for (const scheme of schemes) {
@@ -576,6 +597,7 @@ console.log(tableWithGroupNoPk.toString());
 // Generate markdown for comparison tables
 const comparisonHeaders = [
   "Scheme",
+  "NIST Level",
   "Avg Txn Size",
   "Avg Block Size",
   "Avg Max TPS",
@@ -609,6 +631,9 @@ const withGroupNoPkRows = schemes.map((scheme) =>
 markdownOutput.push("## With Group Signing, Without PK\n");
 markdownOutput.push(toMarkdownTable(comparisonHeaders, withGroupNoPkRows));
 markdownOutput.push("");
+markdownOutput.push(
+  "\\* Ed25519 offers ~128-bit classical security (NIST Level 1 equivalent) but is not quantum-resistant.\n",
+);
 
 // Write markdown file
 const mdContent = `# Algorand Post-Quantum Scaling Analysis
