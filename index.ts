@@ -53,7 +53,56 @@ const MAYO_2 = {
   pkSize: 4912,
 };
 
-const schemes = [ED25519, FALCON_1024, FALCON_512, HAWK, MAYO_1, MAYO_2];
+const ML_DSA_44 = {
+  name: "ML_DSA_44",
+  sigSize: 2420,
+  pkSize: 1312,
+};
+
+const ML_DSA_65 = {
+  name: "ML_DSA_65",
+  sigSize: 3309,
+  pkSize: 1952,
+};
+
+const ML_DSA_87 = {
+  name: "ML_DSA_87",
+  sigSize: 4627,
+  pkSize: 2592,
+};
+
+const SLH_DSA_128S = {
+  name: "SLH_DSA_128S",
+  sigSize: 7856,
+  pkSize: 32,
+};
+
+const SLH_DSA_192S = {
+  name: "SLH_DSA_192S",
+  sigSize: 16224,
+  pkSize: 48,
+};
+
+const SLH_DSA_256S = {
+  name: "SLH_DSA_256S",
+  sigSize: 29792,
+  pkSize: 64,
+};
+
+const schemes = [
+  ED25519,
+  FALCON_1024,
+  FALCON_512,
+  HAWK,
+  MAYO_1,
+  MAYO_2,
+  ML_DSA_44,
+  ML_DSA_65,
+  ML_DSA_87,
+  SLH_DSA_128S,
+  SLH_DSA_192S,
+  SLH_DSA_256S,
+];
 
 type Scheme = {
   name: string;
@@ -142,7 +191,9 @@ async function collectBlocks(): Promise<Block[]> {
   for (const file of files.sort()) {
     const filePath = join(BLOCKS_DIR, file);
 
-    const blockResp = readFileSync(filePath);
+    // Copy into a plain Uint8Array so msgpack-decoded byte slices are also
+    // Uint8Array (not Buffer), which LogicSig's constructor requires.
+    const blockResp = new Uint8Array(readFileSync(filePath));
 
     const block = algosdk.decodeMsgpack(
       blockResp,
