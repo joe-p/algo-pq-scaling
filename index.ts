@@ -53,13 +53,6 @@ const FALCON_1024 = {
   nistLevel: 5,
 };
 
-const HAWK = {
-  name: "HAWK",
-  sigSize: 555,
-  pkSize: 1024,
-  nistLevel: 1,
-};
-
 const MAYO_1 = {
   name: "MAYO_1",
   sigSize: 454,
@@ -120,7 +113,6 @@ const schemes = [
   ED25519,
   FALCON_1024,
   FALCON_512,
-  HAWK,
   MAYO_1,
   MAYO_2,
   ML_DSA_44,
