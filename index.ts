@@ -12,6 +12,7 @@ import { join } from "node:path";
 const ROUNDS = 1_000;
 const BLOCKS_DIR = "data/blocks";
 const OUTPUT_FILE = "results.md";
+const CHART_FILE = "results.svg";
 
 const markdownOutput: string[] = [];
 
@@ -655,6 +656,142 @@ markdownOutput.push(
   "\\* Ed25519, P-384, and P-521 offer classical security at the indicated NIST level but are not quantum-resistant.\n",
 );
 
+function generateTpsChartSvg(
+  schemes: Scheme[],
+  baseline: SchemeInfo,
+  stats: BlockStats,
+): string {
+  const levelColors: Record<string, string> = {
+    "1": "#4C78A8",
+    "2": "#54A24B",
+    "3": "#F58518",
+    "5": "#B279A2",
+  };
+  const legendEntries = [
+    { label: "NIST Level 1", color: levelColors["1"] },
+    { label: "NIST Level 2", color: levelColors["2"] },
+    { label: "NIST Level 3", color: levelColors["3"] },
+    { label: "NIST Level 5", color: levelColors["5"] },
+  ];
+
+  const pkOptions = [
+    { label: "With PK", includePk: true, opacity: 1 },
+    { label: "Without PK", includePk: false, opacity: 0.4 },
+  ];
+
+  const rows = schemes.map((scheme) => {
+    const nistLevel = String(scheme.nistLevel ?? "");
+    const levelKey = nistLevel.replace("*", "");
+    return {
+      scheme,
+      color: levelColors[levelKey] ?? "#9CA3AF",
+      isClassical: nistLevel.endsWith("*"),
+      values: pkOptions.map((option) => ({
+        ...option,
+        percent:
+          (getInfo(scheme, false, option.includePk, stats).tps /
+            baseline.tps) *
+          100,
+      })),
+    };
+  });
+
+  const maxPercent = Math.max(
+    ...rows.flatMap((row) => row.values.map((v) => v.percent)),
+  );
+  const axisMax = Math.ceil(maxPercent / 20) * 20;
+
+  const width = 960;
+  const chartTop = 108;
+  const rowHeight = 40;
+  const height = chartTop + rows.length * rowHeight + 40;
+  const plotLeft = 180;
+  const plotRight = width - 70;
+  const plotWidth = plotRight - plotLeft;
+  const barHeight = 12;
+  const barGap = 4;
+  const groupHeight = pkOptions.length * barHeight + (pkOptions.length - 1) * barGap;
+
+  const parts: string[] = [];
+  parts.push(
+    `<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}" viewBox="0 0 ${width} ${height}" font-family="system-ui, -apple-system, Segoe UI, Helvetica, Arial, sans-serif">`,
+  );
+  parts.push(
+    `<defs><pattern id="classical-hatch" patternUnits="userSpaceOnUse" width="6" height="6" patternTransform="rotate(45)"><line x1="0" y1="0" x2="0" y2="6" stroke="#ffffff" stroke-opacity="0.6" stroke-width="2.5"/></pattern></defs>`,
+  );
+  parts.push(`<rect width="${width}" height="${height}" fill="#ffffff"/>`);
+  parts.push(
+    `<text x="${plotLeft}" y="28" font-size="20" font-weight="700" fill="#1f2937">Max TPS by signature scheme</text>`,
+  );
+  parts.push(
+    `<text x="${plotLeft}" y="48" font-size="12" fill="#6b7280">Without group signing — percentage of the Ed25519 baseline, at a 5 MB block limit</text>`,
+  );
+
+  legendEntries.forEach((entry, i) => {
+    const x = plotLeft + i * 105;
+    parts.push(
+      `<rect x="${x}" y="64" width="10" height="10" fill="${entry.color}"/>`,
+      `<text x="${x + 15}" y="73" font-size="11" fill="#374151">${entry.label}</text>`,
+    );
+  });
+  const classicalX = plotLeft + legendEntries.length * 105;
+  parts.push(
+    `<rect x="${classicalX}" y="64" width="10" height="10" fill="#9CA3AF"/>`,
+    `<rect x="${classicalX}" y="64" width="10" height="10" fill="url(#classical-hatch)"/>`,
+    `<text x="${classicalX + 15}" y="73" font-size="11" fill="#374151">Classical (not quantum-resistant)</text>`,
+  );
+
+  pkOptions.forEach((option, i) => {
+    const x = plotLeft + i * 115;
+    parts.push(
+      `<rect x="${x}" y="84" width="10" height="10" fill="#6b7280" opacity="${option.opacity}"/>`,
+      `<text x="${x + 15}" y="93" font-size="11" fill="#374151">${option.label}</text>`,
+    );
+  });
+  parts.push(
+    `<text x="${plotLeft + pkOptions.length * 115}" y="93" font-size="11" fill="#6b7280">(top / bottom bar)</text>`,
+  );
+
+  for (let tick = 0; tick <= axisMax; tick += 20) {
+    const x = plotLeft + (tick / axisMax) * plotWidth;
+    parts.push(
+      `<line x1="${x}" y1="${chartTop}" x2="${x}" y2="${height - 28}" stroke="#e5e7eb" stroke-width="1"/>`,
+      `<text x="${x}" y="${height - 12}" text-anchor="middle" font-size="11" fill="#6b7280">${tick}%</text>`,
+    );
+  }
+
+  rows.forEach((row, rowIndex) => {
+    const top = chartTop + rowIndex * rowHeight;
+    const centerY = top + rowHeight / 2;
+    parts.push(
+      `<text x="${plotLeft - 10}" y="${centerY + 4}" text-anchor="end" font-size="12" fill="#1f2937">${row.scheme.name}</text>`,
+    );
+
+    const groupTop = top + (rowHeight - groupHeight) / 2;
+    row.values.forEach((value, valueIndex) => {
+      const y = groupTop + valueIndex * (barHeight + barGap);
+      const barWidth = Math.max(
+        0,
+        (value.percent / axisMax) * plotWidth,
+      );
+      parts.push(
+        `<rect x="${plotLeft}" y="${y}" width="${barWidth.toFixed(2)}" height="${barHeight}" fill="${row.color}" opacity="${value.opacity}"/>`,
+      );
+      if (row.isClassical) {
+        parts.push(
+          `<rect x="${plotLeft}" y="${y}" width="${barWidth.toFixed(2)}" height="${barHeight}" fill="url(#classical-hatch)" opacity="${value.opacity}"/>`,
+        );
+      }
+      parts.push(
+        `<text x="${(plotLeft + barWidth + 4).toFixed(2)}" y="${y + barHeight - 2}" font-size="9" fill="#4b5563">${value.percent.toFixed(0)}%</text>`,
+      );
+    });
+  });
+
+  parts.push("</svg>");
+  return parts.join("\n");
+}
+
 // Write markdown file
 const mdContent = `# Algorand Post-Quantum Scaling Analysis
 
@@ -662,3 +799,7 @@ ${markdownOutput.join("\n")}`;
 
 writeFileSync(OUTPUT_FILE, mdContent, "utf8");
 console.log(`\nMarkdown report written to: ${OUTPUT_FILE}`);
+
+// Write SVG chart
+writeFileSync(CHART_FILE, generateTpsChartSvg(schemes, baseline, stats), "utf8");
+console.log(`Chart written to: ${CHART_FILE}`);
