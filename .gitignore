@@ -1,36 +1,14 @@
-# dependencies (bun install)
-node_modules
+# Local go-algorand workspace with built libsodium static lib
+.go-algorand/
+go.work
+go.work.sum
 
-# output
-out
-dist
-*.tgz
+# Compiled binary
+/algo-pq-scaling
 
-# code coverage
-coverage
-*.lcov
-
-# logs
-logs
-_.log
-report.[0-9]_.[0-9]_.[0-9]_.[0-9]_.json
-
-# dotenv environment variable files
-.env
-.env.development.local
-.env.test.local
-.env.production.local
-.env.local
-
-# caches
-.eslintcache
-.cache
-*.tsbuildinfo
-
-# IntelliJ based IDEs
-.idea
-
-# Finder (MacOS) folder config
-.DS_Store
-
+# Fetched mainnet block cache
 data/
+
+# Editor / OS
+.idea
+.DS_Store
