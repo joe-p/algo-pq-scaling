@@ -252,6 +252,27 @@ func getAuthKind(stxn *transactions.SignedTxn) authKind {
 	return authNone
 }
 
+func countHybridSignature(sig transactions.SaltedKeySig) (int, bool) {
+	if sig.Blank() || sig.Scheme != protocol.SigSchemeHybrid {
+		return 0, false
+	}
+	policy, err := transactions.DecodeHybridPolicy(sig.PublicKey)
+	if err != nil {
+		return 1, true
+	}
+	slots, err := transactions.DecodeHybridProof(sig.Signature, len(policy.Members))
+	if err != nil {
+		return 1, true
+	}
+	count := 0
+	for i := range slots {
+		if !slots[i].Blank() {
+			count++
+		}
+	}
+	return count, true
+}
+
 func getNumSigs(stxn *transactions.SignedTxn) int {
 	if !stxn.Msig.Blank() {
 		return stxn.Msig.Signatures()
@@ -261,6 +282,12 @@ func getNumSigs(stxn *transactions.SignedTxn) int {
 	}
 	if !stxn.Lsig.LMsig.Blank() {
 		return stxn.Lsig.LMsig.Signatures()
+	}
+	if n, ok := countHybridSignature(stxn.SKsig); ok {
+		return n
+	}
+	if n, ok := countHybridSignature(stxn.Lsig.SKsig); ok {
+		return n
 	}
 	if !stxn.Sig.Blank() || !stxn.SKsig.Blank() || !stxn.Lsig.Sig.Blank() || !stxn.Lsig.SKsig.Blank() {
 		return 1
@@ -377,195 +404,109 @@ func analyzeBlocks(blocks []bookkeeping.Block) blockStats {
 	}
 }
 
-type rawMsigPatch struct {
-	index  int
-	target authKind // authMsig, authLsigMsig, or authLsigLmsig
-	msig   transactions.MultisigSig
-}
-
 type groupSignerKey struct {
 	kind authKind
 	addr basics.Address
 }
 
-// encodePQMultisig encodes a MultisigSig with variable-length PQ public keys and
-// signatures in Algorand's canonical msgpack format (keys sorted lexicographically).
-func encodePQMultisig(msig transactions.MultisigSig, pkBytes, sigBytes []byte) []byte {
-	var count uint32
-	if len(msig.Subsigs) > 0 {
-		count++
+func schemeProtocolTag(s scheme) protocol.SigScheme {
+	switch s.name {
+	case ed25519Scheme.name:
+		return protocol.SigSchemeEd25519
+	case "FALCON-512":
+		return protocol.SigSchemeFalcon512
+	case "FALCON-1024":
+		return protocol.SigSchemeFalcon1024
+	case "ML_DSA_44":
+		return protocol.SigSchemeMLDSA44
+	case "ML_DSA_65":
+		return protocol.SigSchemeMLDSA65
+	case "ML_DSA_87":
+		return protocol.SigSchemeMLDSA87
+	default:
+		return dummyPQScheme
 	}
-	if msig.Threshold != 0 {
-		count++
-	}
-	if msig.Version != 0 {
-		count++
-	}
+}
 
-	var out []byte
-	out = msgp.AppendMapHeader(out, count)
-	if len(msig.Subsigs) > 0 {
-		out = msgp.AppendString(out, "subsig")
-		out = msgp.AppendArrayHeader(out, uint32(len(msig.Subsigs)))
-		for _, sub := range msig.Subsigs {
-			hasSig := !sub.Sig.Blank()
-			subCount := uint32(1)
-			if hasSig {
-				subCount = 2
-			}
-			out = msgp.AppendMapHeader(out, subCount)
-			out = msgp.AppendString(out, "pk")
-			out = msgp.AppendBytes(out, pkBytes)
-			if hasSig {
-				out = msgp.AppendString(out, "s")
-				out = msgp.AppendBytes(out, sigBytes)
-			}
-		}
-	}
-	if msig.Threshold != 0 {
-		out = msgp.AppendString(out, "thr")
-		out = msgp.AppendUint8(out, msig.Threshold)
-	}
-	if msig.Version != 0 {
-		out = msgp.AppendString(out, "v")
-		out = msgp.AppendUint8(out, msig.Version)
+// encodeHybridProof encodes the proof slots in the new Hybrid Signature wire
+// format. Unlike transactions.EncodeHybridProof, it does not cap the encoded
+// proof at 48 KiB, so schemes whose modeled signatures exceed consensus limits
+// can still be compared.
+func encodeHybridProof(slots []transactions.SaltedKeySig) []byte {
+	out := msgp.AppendArrayHeader(nil, uint32(len(slots)))
+	for i := range slots {
+		out = slots[i].MarshalMsg(out)
 	}
 	return out
 }
 
-// findMapValueRange finds the [start, end) byte range of the value for targetKey
-// within a msgpack-encoded map.
-func findMapValueRange(m []byte, targetKey string) (int, int, error) {
-	n, _, rem, err := msgp.ReadMapHeaderBytes(m)
-	if err != nil {
-		return 0, 0, err
+// makeHybridSignature converts a legacy MultisigSig into a Hybrid Signature
+// (SaltedKeySig with scheme "hs"). The policy keeps the legacy member addresses
+// and threshold, while the proof contains one slot per member and reuses the
+// legacy signing pattern.
+func makeHybridSignature(
+	msig transactions.MultisigSig,
+	s scheme,
+	includePK bool,
+	salt basics.AddressSalt,
+) (transactions.SaltedKeySig, error) {
+	if len(msig.Subsigs) == 0 || len(msig.Subsigs) > 255 {
+		return transactions.SaltedKeySig{}, fmt.Errorf("invalid multisig member count %d", len(msig.Subsigs))
 	}
-	for range n {
-		var key []byte
-		key, rem, err = msgp.ReadMapKeyZC(rem)
-		if err != nil {
-			return 0, 0, err
-		}
-		valStart := len(m) - len(rem)
-		rem, err = msgp.Skip(rem)
-		if err != nil {
-			return 0, 0, err
-		}
-		if string(key) == targetKey {
-			valEnd := len(m) - len(rem)
-			return valStart, valEnd, nil
-		}
-	}
-	return 0, 0, fmt.Errorf("map key %q not found", targetKey)
-}
-
-// patchBlockMultisigs splices PQ-sized multisig encodings into a msgpack-encoded
-// block at the exact byte ranges of the placeholder Ed25519 multisig values.
-func patchBlockMultisigs(rawBlock []byte, patches []rawMsigPatch, pkBytes, sigBytes []byte) ([]byte, error) {
-	type replacement struct {
-		start int
-		end   int
-		data  []byte
-	}
-	replacements := make([]replacement, 0, len(patches))
-
-	txnsStart, txnsEnd, err := findMapValueRange(rawBlock, "txns")
-	if err != nil {
-		return nil, fmt.Errorf("locate txns in block: %w", err)
+	if msig.Threshold == 0 {
+		return transactions.SaltedKeySig{}, fmt.Errorf("invalid multisig threshold %d", msig.Threshold)
 	}
 
-	txnsBytes := rawBlock[txnsStart:txnsEnd]
-	txnCount, _, rem, err := msgp.ReadArrayHeaderBytes(txnsBytes)
-	if err != nil {
-		return nil, fmt.Errorf("read txns array header: %w", err)
+	memberPKLen := s.pkSize
+	if memberPKLen == 0 {
+		memberPKLen = ed25519PKSize
 	}
 
-	patchIdx := 0
-	for txnIdx := range int(txnCount) {
-		if patchIdx >= len(patches) {
-			break
-		}
-		txnStart := txnsStart + (len(txnsBytes) - len(rem))
-		rem, err = msgp.Skip(rem)
-		if err != nil {
-			return nil, fmt.Errorf("skip txn %d: %w", txnIdx, err)
-		}
-		if txnIdx != patches[patchIdx].index {
+	members := make([]transactions.HybridMember, len(msig.Subsigs))
+	slots := make([]transactions.SaltedKeySig, len(msig.Subsigs))
+	for i, sub := range msig.Subsigs {
+		members[i] = transactions.HybridMember{Address: basics.Address(sub.Key)}
+		if sub.Sig.Blank() {
 			continue
 		}
-
-		txnEnd := txnsStart + (len(txnsBytes) - len(rem))
-		txnSlice := rawBlock[txnStart:txnEnd]
-		patch := patches[patchIdx]
-
-		var valStart, valEnd int
-		switch patch.target {
-		case authMsig:
-			relStart, relEnd, err := findMapValueRange(txnSlice, "msig")
-			if err != nil {
-				return nil, fmt.Errorf("locate msig in txn %d: %w", txnIdx, err)
-			}
-			valStart = txnStart + relStart
-			valEnd = txnStart + relEnd
-		case authLsigMsig, authLsigLmsig:
-			lsigRelStart, lsigRelEnd, err := findMapValueRange(txnSlice, "lsig")
-			if err != nil {
-				return nil, fmt.Errorf("locate lsig in txn %d: %w", txnIdx, err)
-			}
-			lsigSlice := txnSlice[lsigRelStart:lsigRelEnd]
-			key := "msig"
-			if patch.target == authLsigLmsig {
-				key = "lmsig"
-			}
-			msigRelStart, msigRelEnd, err := findMapValueRange(lsigSlice, key)
-			if err != nil {
-				return nil, fmt.Errorf("locate lsig.%s in txn %d: %w", key, txnIdx, err)
-			}
-			valStart = txnStart + lsigRelStart + msigRelStart
-			valEnd = txnStart + lsigRelStart + msigRelEnd
-		default:
-			return nil, fmt.Errorf("unexpected multisig patch target %d", patch.target)
+		var pk []byte
+		if includePK {
+			pk = filledBytes(memberPKLen, 1)
 		}
-
-		replacements = append(replacements, replacement{
-			start: valStart,
-			end:   valEnd,
-			data:  encodePQMultisig(patch.msig, pkBytes, sigBytes),
-		})
-		patchIdx++
+		slots[i] = transactions.SaltedKeySig{
+			Scheme:    schemeProtocolTag(s),
+			Salt:      salt,
+			PublicKey: pk,
+			Signature: filledBytes(s.sigSize, 1),
+		}
 	}
 
-	if patchIdx != len(patches) {
-		return nil, fmt.Errorf("applied %d of %d multisig patches", patchIdx, len(patches))
+	policyBytes, err := (transactions.HybridPolicy{
+		Version:   transactions.HybridVersion,
+		Threshold: uint64(msig.Threshold),
+		Members:   members,
+	}).Encode()
+	if err != nil {
+		return transactions.SaltedKeySig{}, fmt.Errorf("encode hybrid policy: %w", err)
 	}
 
-	totalLen := len(rawBlock)
-	for _, r := range replacements {
-		totalLen += len(r.data) - (r.end - r.start)
-	}
-
-	out := make([]byte, 0, totalLen)
-	cursor := 0
-	for _, r := range replacements {
-		out = append(out, rawBlock[cursor:r.start]...)
-		out = append(out, r.data...)
-		cursor = r.end
-	}
-	out = append(out, rawBlock[cursor:]...)
-	return out, nil
+	return transactions.SaltedKeySig{
+		Scheme:    protocol.SigSchemeHybrid,
+		Salt:      salt,
+		PublicKey: policyBytes,
+		Signature: encodeHybridProof(slots),
+	}, nil
 }
 
 func reencodeBlock(
 	block *bookkeeping.Block,
 	s scheme,
 	signGroupID bool,
+	includePK bool,
 	dummyPQSig transactions.SaltedKeySig,
-	dummyMsigPK []byte,
-	dummyMsigSig []byte,
 ) ([]byte, error) {
 	isEd25519 := s.name == ed25519Scheme.name
 	payset := make(transactions.Payset, len(block.Payset))
-	var rawMsigPatches []rawMsigPatch
 
 	var currentGroup crypto.Digest
 	hasCurrentGroup := false
@@ -640,68 +581,41 @@ func reencodeBlock(
 			payset[i] = newTxn
 
 		case authMsig:
-			if suppressAuth {
-				newTxn := blockTxn
-				newTxn.Sig = crypto.Signature{}
-				newTxn.Msig = transactions.MultisigSig{}
-				newTxn.Lsig = transactions.LogicSig{}
-				newTxn.SKsig = transactions.SaltedKeySig{}
-				payset[i] = newTxn
-			} else if isEd25519 {
-				payset[i] = blockTxn
-			} else {
-				// go-algorand's MultisigSubsig uses fixed 32B Key / 64B Sig arrays, so
-				// keep the placeholder Msig in canonical map position and splice in
-				// PQ-sized subsigs after msgpack encoding below.
-				newTxn := blockTxn
-				newTxn.Sig = crypto.Signature{}
-				newTxn.Lsig = transactions.LogicSig{}
-				newTxn.SKsig = transactions.SaltedKeySig{}
-				payset[i] = newTxn
-				rawMsigPatches = append(rawMsigPatches, rawMsigPatch{
-					index:  i,
-					target: authMsig,
-					msig:   stxn.Msig,
-				})
+			newTxn := blockTxn
+			newTxn.Sig = crypto.Signature{}
+			newTxn.Msig = transactions.MultisigSig{}
+			newTxn.Lsig = transactions.LogicSig{}
+			newTxn.SKsig = transactions.SaltedKeySig{}
+			if !suppressAuth {
+				hybrid, err := makeHybridSignature(stxn.Msig, s, includePK, dummyPQSig.Salt)
+				if err != nil {
+					return nil, fmt.Errorf("build hybrid signature: %w", err)
+				}
+				newTxn.SKsig = hybrid
 			}
+			payset[i] = newTxn
 
 		case authLsigMsig, authLsigLmsig:
-			if suppressAuth {
-				newTxn := blockTxn
-				newTxn.Sig = crypto.Signature{}
-				newTxn.Msig = transactions.MultisigSig{}
-				newTxn.SKsig = transactions.SaltedKeySig{}
-				newTxn.Lsig = transactions.LogicSig{
-					Logic: stxn.Lsig.Logic,
-					Args:  stxn.Lsig.Args,
-				}
-				payset[i] = newTxn
-			} else if isEd25519 {
-				payset[i] = blockTxn
-			} else {
-				newTxn := blockTxn
-				newTxn.Sig = crypto.Signature{}
-				newTxn.Msig = transactions.MultisigSig{}
-				newTxn.SKsig = transactions.SaltedKeySig{}
-				newTxn.Lsig = transactions.LogicSig{
-					Logic: stxn.Lsig.Logic,
-					Args:  stxn.Lsig.Args,
-				}
-				var msig transactions.MultisigSig
-				if kind == authLsigMsig {
-					msig = stxn.Lsig.Msig
-					newTxn.Lsig.Msig = msig
-				} else {
-					msig = stxn.Lsig.LMsig
-					newTxn.Lsig.LMsig = msig
-				}
-				payset[i] = newTxn
-				rawMsigPatches = append(rawMsigPatches, rawMsigPatch{
-					index:  i,
-					target: kind,
-					msig:   msig,
-				})
+			newTxn := blockTxn
+			newTxn.Sig = crypto.Signature{}
+			newTxn.Msig = transactions.MultisigSig{}
+			newTxn.SKsig = transactions.SaltedKeySig{}
+			newTxn.Lsig = transactions.LogicSig{
+				Logic: stxn.Lsig.Logic,
+				Args:  stxn.Lsig.Args,
 			}
+			if !suppressAuth {
+				msig := stxn.Lsig.Msig
+				if kind == authLsigLmsig {
+					msig = stxn.Lsig.LMsig
+				}
+				hybrid, err := makeHybridSignature(msig, s, includePK, dummyPQSig.Salt)
+				if err != nil {
+					return nil, fmt.Errorf("build delegated hybrid signature: %w", err)
+				}
+				newTxn.Lsig.SKsig = hybrid
+			}
+			payset[i] = newTxn
 		}
 	}
 
@@ -709,12 +623,7 @@ func reencodeBlock(
 		BlockHeader: block.BlockHeader,
 		Payset:      payset,
 	}
-
-	raw := protocol.Encode(&reencodedBlock)
-	if len(rawMsigPatches) == 0 {
-		return raw, nil
-	}
-	return patchBlockMultisigs(raw, rawMsigPatches, dummyMsigPK, dummyMsigSig)
+	return protocol.Encode(&reencodedBlock), nil
 }
 
 func evaluateScheme(
@@ -741,17 +650,11 @@ func evaluateScheme(
 		Signature: filledBytes(s.sigSize, 1),
 	}
 
-	dummyMsigPK := dummyEd25519PK
-	if includePK && s.pkSize > 0 {
-		dummyMsigPK = filledBytes(s.pkSize, 1)
-	}
-	dummyMsigSig := filledBytes(s.sigSize, 1)
-
 	totalBlockBytes := 0
 	totalUserBytes := 0
 
 	for i := range blocks {
-		encoded, err := reencodeBlock(&blocks[i], s, signGroupID, dummyPQSig, dummyMsigPK, dummyMsigSig)
+		encoded, err := reencodeBlock(&blocks[i], s, signGroupID, includePK, dummyPQSig)
 		if err != nil {
 			return schemeInfo{}, err
 		}

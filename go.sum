@@ -4,8 +4,8 @@ github.com/algorand/avm-abi v0.2.0 h1:bkjsG+BOEcxUcnGSALLosmltE0JZdg+ZisXKx0UDX2
 github.com/algorand/avm-abi v0.2.0/go.mod h1:+CgwM46dithy850bpTeHh9MC99zpn2Snirb3QTl2O/g=
 github.com/algorand/falcon v0.2.0 h1:t/KzBfXFOG2pl3GRS91fykbkgyZVns9/pB8jWiXkDQ8=
 github.com/algorand/falcon v0.2.0/go.mod h1:3hWwlfoSF09tMKQUMXcgNcYzA+2lhAOtQUYZYHGSV2g=
-github.com/algorand/go-algorand v0.0.0-20261216145936-bafed6070a23 h1:p9D8RSmQDKGwtB2P4zlv4So8BsBcqWdBDvXP+il17HA=
-github.com/algorand/go-algorand v0.0.0-20261216145936-bafed6070a23/go.mod h1:rE7Vk4sp9efv/Qvt6AK7y++fkc/2zWVKMbuZgHFLKsA=
+github.com/algorand/go-algorand v0.0.0-20261216171554-88642e52b867 h1:+mRvD+vo0aNyIDETVv2x11Qa13e/Y7Vrt77zKFJkNJ4=
+github.com/algorand/go-algorand v0.0.0-20261216171554-88642e52b867/go.mod h1:rE7Vk4sp9efv/Qvt6AK7y++fkc/2zWVKMbuZgHFLKsA=
 github.com/algorand/go-codec/codec v1.1.10 h1:zmWYU1cp64jQVTOG8Tw8wa+k0VfwgXIPbnDfiVa+5QA=
 github.com/algorand/go-codec/codec v1.1.10/go.mod h1:YkEx5nmr/zuCeaDYOIhlDg92Lxju8tj2d2NrYqP7g7k=
 github.com/algorand/go-deadlock v0.2.5 h1:Kn3WJMn9+wK1pqJrr2+1/y3Z8p1dcftpr2Mbbl1CShw=

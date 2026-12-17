@@ -3,7 +3,7 @@ module github.com/joe-p/algo-pq-scaling
 go 1.27.4
 
 require (
-	github.com/algorand/go-algorand v0.0.0-20261216145936-bafed6070a23
+	github.com/algorand/go-algorand v0.0.0-20261216171554-88642e52b867
 	github.com/algorand/msgp v1.1.66
 )
 

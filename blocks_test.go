@@ -1,7 +1,6 @@
 package main
 
 import (
-	"bytes"
 	"math"
 	"testing"
 
@@ -26,6 +25,11 @@ func TestGetAuthKindAndNumSigs(t *testing.T) {
 			{Key: pk},
 			{Key: pk, Sig: sig},
 		},
+	}
+
+	hybridSig, err := makeHybridSignature(msig, ed25519Scheme, true, 1)
+	if err != nil {
+		t.Fatalf("makeHybridSignature failed: %v", err)
 	}
 
 	pqSig := transactions.SaltedKeySig{
@@ -66,6 +70,12 @@ func TestGetAuthKindAndNumSigs(t *testing.T) {
 			wantSigs: 2,
 		},
 		{
+			name:     "hybrid",
+			stxn:     transactions.SignedTxn{SKsig: hybridSig},
+			wantKind: authSingle,
+			wantSigs: 2,
+		},
+		{
 			name:     "lsig-contract",
 			stxn:     transactions.SignedTxn{Lsig: transactions.LogicSig{Logic: []byte{1, 2, 3}}},
 			wantKind: authNone,
@@ -95,6 +105,12 @@ func TestGetAuthKindAndNumSigs(t *testing.T) {
 			wantKind: authLsigLmsig,
 			wantSigs: 2,
 		},
+		{
+			name:     "lsig-hybrid",
+			stxn:     transactions.SignedTxn{Lsig: transactions.LogicSig{Logic: []byte{1}, SKsig: hybridSig}},
+			wantKind: authLsigSingle,
+			wantSigs: 2,
+		},
 	}
 
 	for _, tc := range cases {
@@ -109,7 +125,70 @@ func TestGetAuthKindAndNumSigs(t *testing.T) {
 	}
 }
 
-func TestPatchBlockMultisigs(t *testing.T) {
+func checkHybridSignature(
+	t *testing.T,
+	sig transactions.SaltedKeySig,
+	s scheme,
+	includePK bool,
+	wantSalt basics.AddressSalt,
+	wantMembers int,
+	wantSigners []int,
+) {
+	t.Helper()
+	if sig.Scheme != protocol.SigSchemeHybrid {
+		t.Fatalf("hybrid scheme = %q, want %q", sig.Scheme, protocol.SigSchemeHybrid)
+	}
+	if sig.Salt != wantSalt {
+		t.Fatalf("hybrid salt = %d, want %d", sig.Salt, wantSalt)
+	}
+	policy, err := transactions.DecodeHybridPolicy(sig.PublicKey)
+	if err != nil {
+		t.Fatalf("DecodeHybridPolicy failed: %v", err)
+	}
+	if policy.Version != transactions.HybridVersion || len(policy.Members) != wantMembers {
+		t.Fatalf("policy = %+v, want version %d with %d members", policy, transactions.HybridVersion, wantMembers)
+	}
+	slots, err := transactions.DecodeHybridProof(sig.Signature, len(policy.Members))
+	if err != nil {
+		t.Fatalf("DecodeHybridProof failed: %v", err)
+	}
+	for i, slot := range slots {
+		wantSigned := false
+		for _, idx := range wantSigners {
+			if idx == i {
+				wantSigned = true
+				break
+			}
+		}
+		if slot.Blank() == wantSigned {
+			t.Fatalf("slot %d blank = %v, want signed = %v", i, slot.Blank(), wantSigned)
+		}
+		if !wantSigned {
+			continue
+		}
+		if slot.Scheme != schemeProtocolTag(s) {
+			t.Fatalf("slot %d scheme = %q, want %q", i, slot.Scheme, schemeProtocolTag(s))
+		}
+		if slot.Salt != wantSalt {
+			t.Fatalf("slot %d salt = %d, want %d", i, slot.Salt, wantSalt)
+		}
+		if len(slot.Signature) != s.sigSize {
+			t.Fatalf("slot %d sig len = %d, want %d", i, len(slot.Signature), s.sigSize)
+		}
+		wantPKLen := 0
+		if includePK {
+			wantPKLen = s.pkSize
+			if wantPKLen == 0 {
+				wantPKLen = ed25519PKSize
+			}
+		}
+		if len(slot.PublicKey) != wantPKLen {
+			t.Fatalf("slot %d pk len = %d, want %d", i, len(slot.PublicKey), wantPKLen)
+		}
+	}
+}
+
+func TestReencodeBlockHybridMultisigs(t *testing.T) {
 	sig := filledSignature(7)
 	var pk1, pk2 crypto.PublicKey
 	pk1[0] = 1
@@ -127,6 +206,7 @@ func TestPatchBlockMultisigs(t *testing.T) {
 	var sender basics.Address
 	sender[0] = 9
 
+	logic := []byte{0x06, 0x81, 0x01}
 	block := bookkeeping.Block{
 		BlockHeader: bookkeeping.BlockHeader{
 			Round: 100,
@@ -149,7 +229,23 @@ func TestPatchBlockMultisigs(t *testing.T) {
 				SignedTxnWithAD: transactions.SignedTxnWithAD{
 					SignedTxn: transactions.SignedTxn{
 						Lsig: transactions.LogicSig{
-							Logic: []byte{0x06, 0x81, 0x01},
+							Logic: logic,
+							Msig:  msig,
+						},
+						Txn: transactions.Transaction{
+							Type: protocol.PaymentTx,
+							Header: transactions.Header{
+								Sender: sender,
+							},
+						},
+					},
+				},
+			},
+			{
+				SignedTxnWithAD: transactions.SignedTxnWithAD{
+					SignedTxn: transactions.SignedTxn{
+						Lsig: transactions.LogicSig{
+							Logic: logic,
 							LMsig: msig,
 						},
 						Txn: transactions.Transaction{
@@ -165,52 +261,66 @@ func TestPatchBlockMultisigs(t *testing.T) {
 	}
 
 	s := scheme{name: "FALCON-512", primitive: "Lattice", sigSize: 666, pkSize: 897, nistLevel: 1, quantumResistant: true}
-	dummyPQSig := transactions.SaltedKeySig{
+	withPK := transactions.SaltedKeySig{
 		Scheme:    dummyPQScheme,
 		Salt:      1,
 		PublicKey: filledBytes(s.pkSize, 1),
 		Signature: filledBytes(s.sigSize, 1),
 	}
-	pqPK := filledBytes(s.pkSize, 1)
-	pqSig := filledBytes(s.sigSize, 1)
-
-	encoded, err := reencodeBlock(&block, s, false, dummyPQSig, pqPK, pqSig)
-	if err != nil {
-		t.Fatalf("reencodeBlock failed: %v", err)
+	withoutPK := transactions.SaltedKeySig{
+		Scheme:    dummyPQScheme,
+		Signature: filledBytes(s.sigSize, 1),
 	}
 
-	// Verify encoded bytes are valid msgpack and match expected PQ msig sizes.
+	encoded, err := reencodeBlock(&block, s, false, true, withPK)
+	if err != nil {
+		t.Fatalf("reencodeBlock(with PK) failed: %v", err)
+	}
 	rem, err := msgp.Skip(encoded)
 	if err != nil {
-		t.Fatalf("patched block is not valid msgpack: %v", err)
+		t.Fatalf("reencoded block is not valid msgpack: %v", err)
 	}
 	if len(rem) != 0 {
 		t.Fatalf("expected 0 trailing bytes, got %d", len(rem))
 	}
 
-	origLen := len(protocol.Encode(&block))
-	origMsigLen := len(protocol.Encode(&msig))
-	pqMsigLen := len(encodePQMultisig(msig, pqPK, pqSig))
-	wantLen := origLen + 2*(pqMsigLen-origMsigLen)
-	if len(encoded) != wantLen {
-		t.Fatalf("patched block length = %d, want %d", len(encoded), wantLen)
+	var decoded bookkeeping.Block
+	if err := protocol.Decode(encoded, &decoded); err != nil {
+		t.Fatalf("decode reencoded block: %v", err)
+	}
+	if len(decoded.Payset) != len(block.Payset) {
+		t.Fatalf("payset len = %d, want %d", len(decoded.Payset), len(block.Payset))
 	}
 
-	// Ensure canonical encodePQMultisig matches go-algorand's MultisigSig encoding
-	// when pk and sig are Ed25519-sized.
-	ed25519Msig := transactions.MultisigSig{
-		Version:   1,
-		Threshold: 1,
-		Subsigs: []transactions.MultisigSubsig{
-			{Key: crypto.PublicKey(filledBytes(32, 1)), Sig: dummyEd25519Sig},
-			{Key: crypto.PublicKey(filledBytes(32, 1))},
-		},
+	direct := decoded.Payset[0].SignedTxn
+	if !direct.Msig.Blank() {
+		t.Fatalf("direct msig was not removed")
 	}
-	wantCanon := protocol.Encode(&ed25519Msig)
-	gotCanon := encodePQMultisig(ed25519Msig, filledBytes(32, 1), filledBytes(64, 1))
-	if !bytes.Equal(gotCanon, wantCanon) {
-		t.Fatalf("encodePQMultisig mismatch with go-algorand canonical encoding:\ngot:  %x\nwant: %x", gotCanon, wantCanon)
+	checkHybridSignature(t, direct.SKsig, s, true, 1, 2, []int{0})
+
+	for i, kind := range []string{"lsig.msig", "lsig.lmsig"} {
+		del := decoded.Payset[i+1].SignedTxn
+		if !del.Lsig.Msig.Blank() || !del.Lsig.LMsig.Blank() {
+			t.Fatalf("%s was not removed", kind)
+		}
+		if string(del.Lsig.Logic) != string(logic) {
+			t.Fatalf("%s logic changed", kind)
+		}
+		checkHybridSignature(t, del.Lsig.SKsig, s, true, 1, 2, []int{0})
 	}
+
+	encodedWithoutPK, err := reencodeBlock(&block, s, false, false, withoutPK)
+	if err != nil {
+		t.Fatalf("reencodeBlock(without PK) failed: %v", err)
+	}
+	if len(encodedWithoutPK) >= len(encoded) {
+		t.Fatalf("without-PK block len = %d, want less than with-PK len %d", len(encodedWithoutPK), len(encoded))
+	}
+	var decodedWithoutPK bookkeeping.Block
+	if err := protocol.Decode(encodedWithoutPK, &decodedWithoutPK); err != nil {
+		t.Fatalf("decode without-PK block: %v", err)
+	}
+	checkHybridSignature(t, decodedWithoutPK.Payset[0].SignedTxn.SKsig, s, false, 0, 2, []int{0})
 }
 
 func TestStatsAndFormatting(t *testing.T) {
