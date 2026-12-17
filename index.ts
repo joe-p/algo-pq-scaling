@@ -20,6 +20,11 @@ const BLOCK_SIZE_CHART_FILE = "results-block-size.svg";
 const BLOCK_TIME = 2.8;
 const MAX_BLOCK_SIZE_BYTES = 5_000_000;
 const ED25519_PK_SIZE = 32;
+// Fill dummy keys/sigs with non-zero bytes so FixedLengthByteArraySchema's
+// omitEmpty check does not treat all-zero buffers as default/empty values.
+const DUMMY_ED25519_SIG = new Uint8Array(64).fill(1);
+const DUMMY_ED25519_PK = new Uint8Array(ED25519_PK_SIZE).fill(1);
+const DUMMY_PQ_SCHEME = new TextEncoder().encode("pq");
 
 type NistLevel = 1 | 2 | 3 | 5;
 
@@ -40,22 +45,17 @@ type SchemeInfo = {
   blockSize: number;
 };
 
-type TxnAuth = {
-  numSigs: number;
-  numSinglePks: number;
-  numMsigPks: number;
-  existingAuthBytes: number;
-  kind: "sig" | "pqsig" | "msig" | "lsig-sig" | "lsig-pqsig" | "lsig-msig" | "none";
-};
+type AuthKind =
+  | "single"
+  | "msig"
+  | "lsig-single"
+  | "lsig-msig"
+  | "lsig-lmsig"
+  | "none";
 
 type BlockStats = {
-  totalTxnSizeWithoutAuth: number;
-  totalSigs: number;
-  totalSinglePks: number;
-  totalMsigPks: number;
-  totalGroupSigs: number;
-  totalGroupSinglePks: number;
-  totalGroupMsigPks: number;
+  /** Per-block byte length excluding user transactions (header + txns array header + stpf txns). */
+  nonUserBlockBytes: number[];
   totalUserTxns: number;
   totalStpfTxns: number;
   totalStpfBytes: number;
@@ -323,98 +323,40 @@ async function collectBlocks(): Promise<Block[]> {
   return blocks;
 }
 
-function getMsigAuth(
-  msig: algosdk.EncodedMultisig,
-  kind: "msig" | "lsig-msig",
-): TxnAuth {
-  let numSigs = 0;
-  let existingAuthBytes = 0;
-  for (const sub of msig.subsig) {
-    existingAuthBytes += sub.pk.byteLength;
-    if (sub.s && sub.s.byteLength > 0) {
-      numSigs++;
-      existingAuthBytes += sub.s.byteLength;
-    }
+function getAuthKind(stxn: algosdk.SignedTransaction): AuthKind {
+  if (stxn.msig) return "msig";
+  if (stxn.sig || stxn.pqsig) return "single";
+  if (stxn.lsig) {
+    if (stxn.lsig.sig || stxn.lsig.pqsig) return "lsig-single";
+    if (stxn.lsig.msig) return "lsig-msig";
+    if (stxn.lsig.lmsig) return "lsig-lmsig";
   }
-  return {
-    numSigs,
-    numSinglePks: 0,
-    numMsigPks: msig.subsig.length,
-    existingAuthBytes,
-    kind,
-  };
+  return "none";
 }
 
-function getTxnAuth(stxn: algosdk.SignedTransaction): TxnAuth {
-  if (stxn.msig) {
-    return getMsigAuth(stxn.msig, "msig");
-  }
-  if (stxn.sig) {
-    return {
-      numSigs: 1,
-      numSinglePks: 1,
-      numMsigPks: 0,
-      existingAuthBytes: stxn.sig.byteLength,
-      kind: "sig",
-    };
-  }
-  if (stxn.pqsig) {
-    return {
-      numSigs: 1,
-      numSinglePks: 1,
-      numMsigPks: 0,
-      existingAuthBytes: stxn.pqsig.sig.byteLength + stxn.pqsig.pk.byteLength,
-      kind: "pqsig",
-    };
-  }
-  if (stxn.lsig) {
-    if (stxn.lsig.sig) {
-      return {
-        numSigs: 1,
-        numSinglePks: 1,
-        numMsigPks: 0,
-        existingAuthBytes: stxn.lsig.sig.byteLength,
-        kind: "lsig-sig",
-      };
+function getNumSigs(stxn: algosdk.SignedTransaction): number {
+  const msig = stxn.msig ?? stxn.lsig?.msig ?? stxn.lsig?.lmsig;
+  if (msig) {
+    let count = 0;
+    for (const sub of msig.subsig) {
+      if (sub.s && sub.s.byteLength > 0) count++;
     }
-    if (stxn.lsig.pqsig) {
-      return {
-        numSigs: 1,
-        numSinglePks: 1,
-        numMsigPks: 0,
-        existingAuthBytes:
-          stxn.lsig.pqsig.sig.byteLength + stxn.lsig.pqsig.pk.byteLength,
-        kind: "lsig-pqsig",
-      };
-    }
-    const lsigMsig = stxn.lsig.msig ?? stxn.lsig.lmsig;
-    if (lsigMsig) {
-      return getMsigAuth(lsigMsig, "lsig-msig");
-    }
+    return count;
   }
-  return {
-    numSigs: 0,
-    numSinglePks: 0,
-    numMsigPks: 0,
-    existingAuthBytes: 0,
-    kind: "none",
-  };
+  if (stxn.sig || stxn.pqsig || stxn.lsig?.sig || stxn.lsig?.pqsig) {
+    return 1;
+  }
+  return 0;
 }
 
 // Phase 2: Analysis
 function analyzeBlocks(blocks: Block[]): BlockStats {
+  const nonUserBlockBytes: number[] = [];
   const paysetLengthArray: number[] = [];
   const txnSizeArray: number[] = [];
   const sigsPerTxnArray: number[] = [];
   const txnsPerSenderPerGroupArray: number[] = [];
 
-  let totalTxnSizeWithoutAuth = 0;
-  let totalSigs = 0;
-  let totalSinglePks = 0;
-  let totalMsigPks = 0;
-  let totalGroupSigs = 0;
-  let totalGroupSinglePks = 0;
-  let totalGroupMsigPks = 0;
   let totalUserTxns = 0;
   let totalStpfTxns = 0;
   let totalStpfBytes = 0;
@@ -423,12 +365,13 @@ function analyzeBlocks(blocks: Block[]): BlockStats {
 
   for (const block of blocks) {
     const { payset } = block;
+    const origBlockBytes = algosdk.encodeMsgpack(block).byteLength;
+    let origUserTxnBytes = 0;
     let userTxnsInBlock = 0;
 
     let currentGroup: Uint8Array | undefined = undefined;
     let currentGroupTxns = 0;
     let groupSigners = new Set<string>();
-    let groupAuthedSigners = new Set<string>();
 
     const flushCurrentGroup = () => {
       if (currentGroupTxns > 0 && groupSigners.size > 0) {
@@ -440,7 +383,6 @@ function analyzeBlocks(blocks: Block[]): BlockStats {
         }
       }
       groupSigners = new Set<string>();
-      groupAuthedSigners = new Set<string>();
       currentGroupTxns = 0;
       currentGroup = undefined;
     };
@@ -459,6 +401,7 @@ function analyzeBlocks(blocks: Block[]): BlockStats {
       }
 
       userTxnsInBlock++;
+      origUserTxnBytes += txnSize;
       const group = stxn.txn.group;
       if (group === undefined || !equalBytes(group, currentGroup)) {
         flushCurrentGroup();
@@ -470,42 +413,20 @@ function analyzeBlocks(blocks: Block[]): BlockStats {
       const signerAddr = (stxn.sgnr ?? stxn.txn.sender).toString();
       groupSigners.add(signerAddr);
 
-      const auth = getTxnAuth(stxn);
-      sigsPerTxnArray.push(auth.numSigs);
+      sigsPerTxnArray.push(getNumSigs(stxn));
       txnSizeArray.push(txnSize);
-
-      totalTxnSizeWithoutAuth += txnSize - auth.existingAuthBytes;
-      totalSigs += auth.numSigs;
-      totalSinglePks += auth.numSinglePks;
-      totalMsigPks += auth.numMsigPks;
       totalUserTxns++;
-
-      // Under group signing, each authorizing key signs once per atomic group.
-      if (auth.numSigs > 0) {
-        const signerKey = `${auth.kind}:${signerAddr}`;
-        if (!groupAuthedSigners.has(signerKey)) {
-          groupAuthedSigners.add(signerKey);
-          totalGroupSigs += auth.numSigs;
-          totalGroupSinglePks += auth.numSinglePks;
-          totalGroupMsigPks += auth.numMsigPks;
-        }
-      }
     }
 
     flushCurrentGroup();
+    nonUserBlockBytes.push(origBlockBytes - origUserTxnBytes);
     paysetLengthArray.push(userTxnsInBlock);
   }
 
   const startRound = blocks[0]?.header.round ?? 0n;
 
   return {
-    totalTxnSizeWithoutAuth,
-    totalSigs,
-    totalSinglePks,
-    totalMsigPks,
-    totalGroupSigs,
-    totalGroupSinglePks,
-    totalGroupMsigPks,
+    nonUserBlockBytes,
     totalUserTxns,
     totalStpfTxns,
     totalStpfBytes,
@@ -518,6 +439,205 @@ function analyzeBlocks(blocks: Block[]): BlockStats {
     txnsPerSenderPerGroupArray,
     paysetLengthArray,
   };
+}
+
+function wrapBlockTxn(
+  orig: algosdk.SignedTxnInBlock,
+  signedTxn: algosdk.SignedTransaction,
+): algosdk.SignedTxnInBlock {
+  return new algosdk.SignedTxnInBlock({
+    signedTxn: new algosdk.SignedTxnWithAD({
+      signedTxn,
+      applyData: orig.signedTxn.applyData,
+    }),
+    hasGenesisID: orig.hasGenesisID,
+    hasGenesisHash: orig.hasGenesisHash,
+  });
+}
+
+function buildRawMsig(
+  msig: algosdk.EncodedMultisig,
+  pkBytes: Uint8Array,
+  sigBytes: Uint8Array,
+): Map<string, unknown> {
+  const subsigs = msig.subsig.map((sub) => {
+    const entry = new Map<string, unknown>([["pk", pkBytes]]);
+    if (sub.s && sub.s.byteLength > 0) {
+      entry.set("s", sigBytes);
+    }
+    return entry;
+  });
+  const map = new Map<string, unknown>();
+  if (msig.v !== 0) map.set("v", msig.v);
+  if (msig.thr !== 0) map.set("thr", msig.thr);
+  if (subsigs.length > 0) map.set("subsig", subsigs);
+  return map;
+}
+
+type RawMsigPatch = {
+  index: number;
+  target: "msig" | "lsig-msig" | "lsig-lmsig";
+  msig: algosdk.EncodedMultisig;
+};
+
+function reencodeBlock(
+  block: Block,
+  scheme: Scheme,
+  signGroupId: boolean,
+  dummyPqSig: algosdk.EncodedPQSig,
+  dummyMsigPk: Uint8Array,
+  dummyMsigSig: Uint8Array,
+): Uint8Array {
+  const isEd25519 = scheme === ED25519;
+  const payset: algosdk.SignedTxnInBlock[] = [];
+  const rawMsigPatches: RawMsigPatch[] = [];
+
+  let currentGroup: Uint8Array | undefined = undefined;
+  const groupAuthedSigners = new Set<string>();
+
+  for (let i = 0; i < block.payset.length; i++) {
+    const blockTxn = block.payset[i]!;
+    const stxn = blockTxn.signedTxn.signedTxn;
+
+    if (stxn.txn.type === algosdk.TransactionType.stpf) {
+      groupAuthedSigners.clear();
+      currentGroup = undefined;
+      payset.push(blockTxn);
+      continue;
+    }
+
+    const group = stxn.txn.group;
+    if (group === undefined || !equalBytes(group, currentGroup)) {
+      groupAuthedSigners.clear();
+      currentGroup = group;
+    }
+
+    const authKind = getAuthKind(stxn);
+    let suppressAuth = false;
+    if (authKind !== "none" && signGroupId) {
+      const signerAddr = (stxn.sgnr ?? stxn.txn.sender).toString();
+      const signerKey = `${authKind}:${signerAddr}`;
+      if (groupAuthedSigners.has(signerKey)) {
+        suppressAuth = true;
+      } else {
+        groupAuthedSigners.add(signerKey);
+      }
+    }
+
+    if (authKind === "none") {
+      payset.push(blockTxn);
+      continue;
+    }
+
+    if (authKind === "single") {
+      const newStxn = new algosdk.SignedTransaction({
+        txn: stxn.txn,
+        sgnr: stxn.sgnr,
+        ...(suppressAuth
+          ? {}
+          : isEd25519
+            ? { sig: DUMMY_ED25519_SIG }
+            : { pqsig: dummyPqSig }),
+      });
+      payset.push(wrapBlockTxn(blockTxn, newStxn));
+      continue;
+    }
+
+    if (authKind === "lsig-single") {
+      const newLsig = new algosdk.LogicSig(stxn.lsig!.logic, stxn.lsig!.args);
+      if (!suppressAuth) {
+        if (isEd25519) {
+          newLsig.sig = DUMMY_ED25519_SIG;
+        } else {
+          newLsig.pqsig = dummyPqSig;
+        }
+      }
+      const newStxn = new algosdk.SignedTransaction({
+        txn: stxn.txn,
+        lsig: newLsig,
+        sgnr: stxn.sgnr,
+      });
+      payset.push(wrapBlockTxn(blockTxn, newStxn));
+      continue;
+    }
+
+    if (authKind === "msig") {
+      if (suppressAuth) {
+        const newStxn = new algosdk.SignedTransaction({
+          txn: stxn.txn,
+          sgnr: stxn.sgnr,
+        });
+        payset.push(wrapBlockTxn(blockTxn, newStxn));
+      } else if (isEd25519) {
+        payset.push(blockTxn);
+      } else {
+        // algosdk's ENCODED_SUBSIG_SCHEMA enforces fixed 32B pk / 64B s, so
+        // PQ-sized multisigs are injected into the prepared msgpack map below.
+        const newStxn = new algosdk.SignedTransaction({
+          txn: stxn.txn,
+          sgnr: stxn.sgnr,
+        });
+        payset.push(wrapBlockTxn(blockTxn, newStxn));
+        rawMsigPatches.push({ index: i, target: "msig", msig: stxn.msig! });
+      }
+      continue;
+    }
+
+    // lsig-msig or lsig-lmsig
+    if (suppressAuth) {
+      const newLsig = new algosdk.LogicSig(stxn.lsig!.logic, stxn.lsig!.args);
+      const newStxn = new algosdk.SignedTransaction({
+        txn: stxn.txn,
+        lsig: newLsig,
+        sgnr: stxn.sgnr,
+      });
+      payset.push(wrapBlockTxn(blockTxn, newStxn));
+    } else if (isEd25519) {
+      payset.push(blockTxn);
+    } else {
+      const newLsig = new algosdk.LogicSig(stxn.lsig!.logic, stxn.lsig!.args);
+      const newStxn = new algosdk.SignedTransaction({
+        txn: stxn.txn,
+        lsig: newLsig,
+        sgnr: stxn.sgnr,
+      });
+      payset.push(wrapBlockTxn(blockTxn, newStxn));
+      rawMsigPatches.push({
+        index: i,
+        target: authKind,
+        msig: (authKind === "lsig-msig"
+          ? stxn.lsig!.msig
+          : stxn.lsig!.lmsig)!,
+      });
+    }
+  }
+
+  const reencodedBlock = new algosdk.Block({
+    header: block.header,
+    payset,
+  });
+
+  if (rawMsigPatches.length === 0) {
+    return algosdk.encodeMsgpack(reencodedBlock);
+  }
+
+  const prepared = reencodedBlock
+    .getEncodingSchema()
+    .prepareMsgpack(reencodedBlock.toEncodingData()) as Map<string, unknown>;
+  const txns = prepared.get("txns") as Map<string, unknown>[];
+
+  for (const patch of rawMsigPatches) {
+    const rawMsig = buildRawMsig(patch.msig, dummyMsigPk, dummyMsigSig);
+    const txnMap = txns[patch.index]!;
+    if (patch.target === "msig") {
+      txnMap.set("msig", rawMsig);
+    } else {
+      const lsigMap = txnMap.get("lsig") as Map<string, unknown>;
+      lsigMap.set(patch.target === "lsig-msig" ? "msig" : "lmsig", rawMsig);
+    }
+  }
+
+  return algosdk.msgpackRawEncode(prepared);
 }
 
 // Statistics functions
@@ -674,33 +794,44 @@ function renderStatsTable(
   return `## Block Statistics\n\n${toMarkdownTable(headers, rows)}\n`;
 }
 
-function getInfo(
+function evaluateScheme(
+  blocks: Block[],
   scheme: Scheme,
   signGroupId: boolean,
   includePk: boolean,
   stats: BlockStats,
 ): SchemeInfo {
-  const sigs = signGroupId ? stats.totalGroupSigs : stats.totalSigs;
-  const singlePks = signGroupId
-    ? stats.totalGroupSinglePks
-    : stats.totalSinglePks;
-  const msigPks = signGroupId ? stats.totalGroupMsigPks : stats.totalMsigPks;
+  // Use slt=1 when PKs are included (conservative non-zero canonical salt) and
+  // slt=0 (omitted) when PKs are excluded.
+  const dummyPqSig: algosdk.EncodedPQSig = {
+    sch: DUMMY_PQ_SCHEME,
+    slt: includePk ? 1 : 0,
+    pk: includePk ? new Uint8Array(scheme.pkSize).fill(1) : new Uint8Array(0),
+    sig: new Uint8Array(scheme.sigSize).fill(1),
+  };
+  const dummyMsigPk =
+    includePk && scheme.pkSize > 0
+      ? new Uint8Array(scheme.pkSize).fill(1)
+      : DUMMY_ED25519_PK;
+  const dummyMsigSig = new Uint8Array(scheme.sigSize).fill(1);
 
-  const totalSigSize = sigs * scheme.sigSize;
-  const totalSinglePkSize = includePk ? singlePks * scheme.pkSize : 0;
-  // Multisig subsigs require a 32-byte key/address hash even without full PKs,
-  // or the full PK when PKs are included in transactions.
-  const msigPkEntrySize =
-    includePk && scheme.pkSize > 0 ? scheme.pkSize : ED25519_PK_SIZE;
-  const totalMsigPkSize = msigPks * msigPkEntrySize;
+  let totalBlockBytes = 0;
+  let totalUserBytes = 0;
 
-  const totalUserSize =
-    stats.totalTxnSizeWithoutAuth +
-    totalSigSize +
-    totalSinglePkSize +
-    totalMsigPkSize;
+  for (let i = 0; i < blocks.length; i++) {
+    const encodedBlockBytes = reencodeBlock(
+      blocks[i]!,
+      scheme,
+      signGroupId,
+      dummyPqSig,
+      dummyMsigPk,
+      dummyMsigSig,
+    ).byteLength;
+    totalBlockBytes += encodedBlockBytes;
+    totalUserBytes += encodedBlockBytes - stats.nonUserBlockBytes[i]!;
+  }
 
-  const avgTxnSize = totalUserSize / stats.totalUserTxns;
+  const avgTxnSize = totalUserBytes / stats.totalUserTxns;
   const avgStpfBytesPerBlock = stats.totalStpfBytes / stats.totalBlocks;
   const availableBlockBytes = MAX_BLOCK_SIZE_BYTES - avgStpfBytesPerBlock;
   const maxTps = availableBlockBytes / avgTxnSize / BLOCK_TIME;
@@ -708,7 +839,7 @@ function getInfo(
   return {
     avgTxnSize,
     tps: maxTps,
-    blockSize: (totalUserSize + stats.totalStpfBytes) / stats.totalBlocks,
+    blockSize: totalBlockBytes / stats.totalBlocks,
   };
 }
 
@@ -727,12 +858,10 @@ function getRequiredBlockSizeBytes(
 
 function getInfoRow(
   scheme: Scheme,
+  info: SchemeInfo,
   baseline: SchemeInfo,
-  signGroupId: boolean,
-  includePk: boolean,
   stats: BlockStats,
 ): string[] {
-  const info = getInfo(scheme, signGroupId, includePk, stats);
   const tpsPercent = (info.tps / baseline.tps) * 100;
   const requiredBlockSize = getRequiredBlockSizeBytes(info, baseline, stats);
 
@@ -763,6 +892,7 @@ function generateChartSvg(
   schemes: Scheme[],
   baseline: SchemeInfo,
   stats: BlockStats,
+  getSchemeInfo: (scheme: Scheme, includePk: boolean) => SchemeInfo,
   metric: ChartMetric,
 ): string {
   const levelColors: Record<NistLevel, string> = {
@@ -791,7 +921,7 @@ function generateChartSvg(
           subtitle: `Without group signing — percentage of the Ed25519 baseline, at a ${maxBlockMb} MB block limit`,
           tickStep: 20,
           getValue: (scheme: Scheme, includePk: boolean) =>
-            (getInfo(scheme, false, includePk, stats).tps / baseline.tps) * 100,
+            (getSchemeInfo(scheme, includePk).tps / baseline.tps) * 100,
           formatTick: (value: number) => `${value}%`,
           formatValue: (value: number) => `${value.toFixed(0)}%`,
         }
@@ -802,7 +932,7 @@ function generateChartSvg(
           tickStep: 50,
           getValue: (scheme: Scheme, includePk: boolean) =>
             getRequiredBlockSizeBytes(
-              getInfo(scheme, false, includePk, stats),
+              getSchemeInfo(scheme, includePk),
               baseline,
               stats,
             ) / 1e6,
@@ -922,8 +1052,15 @@ function generateChartSvg(
 }
 
 // Main execution
+const tStart = performance.now();
 const blocks = await collectBlocks();
+const tLoaded = performance.now();
 const stats = analyzeBlocks(blocks);
+const tAnalyzed = performance.now();
+
+console.log(
+  `Loaded ${blocks.length} blocks in ${((tLoaded - tStart) / 1000).toFixed(2)}s; analyzed baseline in ${((tAnalyzed - tLoaded) / 1000).toFixed(2)}s`,
+);
 
 console.log("\n=== Analysis Results ===\n");
 console.log(
@@ -948,8 +1085,6 @@ markdownOutput.push(
     paysetLengthStats,
   ),
 );
-
-const baseline = getInfo(ED25519, false, false, stats);
 
 const comparisonHeaders = [
   "Scheme",
@@ -985,9 +1120,41 @@ const scenarios = [
   },
 ];
 
+const tReencodeStart = performance.now();
+const resultsByScenario = new Map<string, Map<string, SchemeInfo>>();
+
 for (const scenario of scenarios) {
+  const tScenarioStart = performance.now();
+  const scenarioKey = `${scenario.signGroupId}:${scenario.includePk}`;
+  const scenarioResults = new Map<string, SchemeInfo>();
+  for (const scheme of schemes) {
+    scenarioResults.set(
+      scheme.name,
+      evaluateScheme(
+        blocks,
+        scheme,
+        scenario.signGroupId,
+        scenario.includePk,
+        stats,
+      ),
+    );
+  }
+  resultsByScenario.set(scenarioKey, scenarioResults);
+  console.log(
+    `Re-encoded ${schemes.length} schemes for "${scenario.title}" in ${((performance.now() - tScenarioStart) / 1000).toFixed(2)}s`,
+  );
+}
+console.log(
+  `Total block re-encoding time (${scenarios.length * schemes.length} runs × ${blocks.length} blocks): ${((performance.now() - tReencodeStart) / 1000).toFixed(2)}s`,
+);
+
+const baseline = resultsByScenario.get("false:false")!.get(ED25519.name)!;
+
+for (const scenario of scenarios) {
+  const scenarioKey = `${scenario.signGroupId}:${scenario.includePk}`;
+  const scenarioResults = resultsByScenario.get(scenarioKey)!;
   const rows = schemes.map((scheme) =>
-    getInfoRow(scheme, baseline, scenario.signGroupId, scenario.includePk, stats),
+    getInfoRow(scheme, scenarioResults.get(scheme.name)!, baseline, stats),
   );
 
   const table = new Table({ head: comparisonHeaders });
@@ -1018,17 +1185,26 @@ ${markdownOutput.join("\n")}`;
 writeFileSync(README_FILE, mdContent, "utf8");
 console.log(`\nMarkdown report written to: ${README_FILE}`);
 
+const getChartSchemeInfo = (scheme: Scheme, includePk: boolean): SchemeInfo =>
+  resultsByScenario.get(`false:${includePk}`)!.get(scheme.name)!;
+
 // Write SVG charts
 writeFileSync(
   CHART_FILE,
-  generateChartSvg(schemes, baseline, stats, "tps"),
+  generateChartSvg(schemes, baseline, stats, getChartSchemeInfo, "tps"),
   "utf8",
 );
 console.log(`Chart written to: ${CHART_FILE}`);
 
 writeFileSync(
   BLOCK_SIZE_CHART_FILE,
-  generateChartSvg(schemes, baseline, stats, "requiredBlockSize"),
+  generateChartSvg(
+    schemes,
+    baseline,
+    stats,
+    getChartSchemeInfo,
+    "requiredBlockSize",
+  ),
   "utf8",
 );
 console.log(`Chart written to: ${BLOCK_SIZE_CHART_FILE}`);
